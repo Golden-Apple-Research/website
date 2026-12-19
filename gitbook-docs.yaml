@@ -53,7 +53,6 @@ site:
           key: section-group-3
           title: Sandboxing
           icon: codepen
-          draft: true
           children: []
     - type: section-group
       key: section-group-2
