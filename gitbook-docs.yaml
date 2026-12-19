@@ -1,0 +1,32 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+site:
+  title: Golden Apple Research Documentation
+  structure:
+    - type: section
+      key: section-1
+      title: Golden Apple Docs
+      path: golden-apple-docs
+      description: ""
+      default: true
+      children:
+        - type: space
+          key: space-1
+          title: Golden Apple Docs
+          path: documentation
+          default: true
+          content:
+            directory: ./golden-apple-docs/documentation
+    - type: section
+      key: section-2
+      title: Golden Apple Infra
+      path: golden-apple-infra
+      description: ""
+      children:
+        - type: space
+          key: space-2
+          title: Golden Apple Infra
+          path: product-docs
+          default: true
+          draft: true
+          content:
+            directory: ./golden-apple-infra/product-docs
