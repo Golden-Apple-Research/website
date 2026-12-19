@@ -77,13 +77,11 @@ site:
                   title: Kagent
                   path: documentation
                   default: true
-                  draft: true
                   content:
                     directory: ./kagent/documentation
         - type: section-group
           key: section-group-4
           title: Agent Harness
-          draft: true
           children:
             - type: section
               key: section-7
