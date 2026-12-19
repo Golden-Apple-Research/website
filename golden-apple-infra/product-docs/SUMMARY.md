@@ -1,27 +1,35 @@
 # Table of contents
 
-* [Welcome](README.md)
+## Überblick
 
-## Getting Started
+* [Systemkarte & Repo-Landkarte](README.md)
 
-* [Getting started](getting-started/getting-started.md)
-* [Quickstart](getting-started/quickstart.md)
-* [Your first project](getting-started/your-first-project.md)
+## DNS & Netzwerk
 
-## Core concepts
+* [DNS & Netzwerk](dns-und-netzwerk.md)
 
-* [Core concepts](core-concepts/core-concepts.md)
-* [Workspaces and projects](core-concepts/workspaces-and-projects.md)
-* [Permissions](core-concepts/permissions.md)
+## Hosts & NixOS
 
-## Guides
+* [Nixxen — Hosts & NixOS](nixxen-hosts.md)
 
-* [Guides](guides/guides.md)
-* [Custom domains](guides/custom-domains.md)
-* [Automations](guides/automations.md)
+## k3s-Plattform
 
-## Reference
+* [k3s-Workflow: Flux GitOps](k3s-workflow.md)
+* [Gateway & Zertifikate](k3s-gateway-zertifikate.md)
+* [Storage, Placement & Plattform](k3s-storage-placement.md)
 
-* [Reference](reference/reference.md)
-* [Configuration](reference/configuration.md)
-* [Glossary](reference/glossary.md)
+## Auth/Secrets
+
+* [Auth, Secrets & RBAC](auth-secrets-rbac.md)
+
+## Terraform
+
+* [Terraform-Landkarte](terraform-landkarte.md)
+
+## Betrieb
+
+* [Observability & Betrieb](observability-betrieb.md)
+
+## Entscheidungen
+
+* [Entscheidungen](entscheidungen.md)
