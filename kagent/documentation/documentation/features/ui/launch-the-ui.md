@@ -1,0 +1,336 @@
+# Launch the UI
+
+Verified : Automated tests passed for: End-to-end run: Every step ran in a fresh test environment and the results were checked.
+
+Open the kagent dashboard, then read the agents, conversations, and Agent Substrate capacity that it reports.
+
+The kagent UI is a read-and-write console for everything that the controller knows about, including the agents that you defined, the conversations that the agents hold, and the Agent Substrate capacity that those conversations run on. The kagent chart installs the UI alongside the controller, so a cluster that follows [Install kagent](../../install-kagent/) already runs a UI instance.
+
+## Before you begin
+
+1. [Install kagent](../../install-kagent/) in your cluster.
+2.  Confirm that the UI service exists.
+
+    ```bash
+    kubectl get svc -n kagent kagent-ui
+    ```
+
+    Example output:
+
+    ```console
+    NAME        TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE
+    kagent-ui   ClusterIP   10.96.174.203   <none>        8080/TCP   3m
+    ```
+
+## Open the dashboard
+
+The UI service is a `ClusterIP` by default, so it is reachable only from inside the cluster. Forward it to your machine with the kagent CLI or with `kubectl`. Both routes end at the same address, `http://localhost:8082`.
+
+{% tabs %}
+{% tab title="kagent CLI" %}
+1.  Run the dashboard command to forward the service and open the dashboard in your default browser.
+
+    ```bash
+    kagent dashboard
+    ```
+
+    Example output:
+
+    ```console
+    kagent dashboard is available at http://localhost:8082
+    Press the Enter Key to stop the port-forward...
+    ```
+2. When you are done, press `Enter` in the terminal to stop the port-forward.
+
+{% hint style="info" %}
+When `kagent dashboard` cannot open a browser, the command prints the error and keeps the port-forward running. Open the printed URL in a browser yourself.
+{% endhint %}
+{% endtab %}
+
+{% tab title="Port-forward for local testing" %}
+1.  Forward the `kagent-ui` service to your machine, and leave the command running.
+
+    ```bash
+    kubectl port-forward -n kagent service/kagent-ui 8082:8080
+    ```
+2. Open <a href="http://localhost:8082/" target="_blank">http://localhost:8082</a> in your browser.
+3. When you are done, press `Ctrl+C` in the terminal that runs the port-forward.
+{% endtab %}
+{% endtabs %}
+
+The dashboard opens on a summary of what the controller has loaded. After `kagent install` with the default profile, the dashboard counts one agent, the example `platform-agent`, and zero conversations. When no agents and no AgentTemplates exist, such as after a Helm installation that leaves `examples.enabled` set to `false`, the dashboard shows a getting-started view with a **Get started** button. The button opens the [Quickstart wizard](launch-the-ui.md#quickstart). The dashboard also counts the model configuration and the Model Context Protocol**Model Context Protocol**An open protocol for exposing tools and resources to a model. kagent reaches an MCP server through a RemoteMCPServer resource, and an AgentTemplate binds individual tools from it.[Learn more](../skills-and-mcp/about-tools.md#mcp-tools) (MCP) servers that the chart installed.
+
+<figure><img src="../../../.gitbook/assets/kagent ui dashboard.png" alt="The kagent dashboard of a Helm installation without the example agent"><figcaption><p>Figure: The kagent dashboard of a Helm installation without the example agent</p></figcaption></figure>
+
+<figure><img src="../../../.gitbook/assets/kagent ui dashboard dark.png" alt="The kagent dashboard of a Helm installation without the example agent"><figcaption><p>Figure: The kagent dashboard of a Helm installation without the example agent</p></figcaption></figure>
+
+## Explore the UI
+
+The left menu groups the console pages by the resource that each page reads.
+
+| Page            | Shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dashboard**   | Counts of agents, model configurations, MCP servers, and discovered tools, plus recent conversations.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Agents**      | Every Agent**Agent**A Kubernetes custom resource that pairs one AgentTemplate with one Harness. Each side takes either an inline spec or a reference to an existing resource, and the controller compiles the pair into a revision.[Learn more](../../overview/core-concepts.md#agent), AgentTemplate**AgentTemplate**A Kubernetes custom resource defining what an agent does: its model, system prompt, tools, skills, and plugins. It runs only once an Agent pairs it with a Harness.[Learn more](../../overview/core-concepts.md#agenttemplate), and Harness**Harness**A Kubernetes custom resource defining how an agent is allowed to run: which harness executes the agent, its workload image, and its WorkerPool and snapshot storage. An Agent pairs it with the AgentTemplate that it runs.[Learn more](../../overview/core-concepts.md#harness), and the conversations held with each Agent. |
+| **Schedules**   | Agents that receive a fixed prompt on a cron schedule. Each execution starts a new conversation. For more information, see [Scheduled runs](../scheduled-runs.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Models**      | The ModelConfig**ModelConfig**A Kubernetes custom resource naming one model at one provider, along with the credentials to reach it. An AgentTemplate references one by name, and every agent compiled from that template calls the model that it names.[Learn more](../../install-kagent/configure-model-providers/about-model-providers.md#how-a-modelconfig-reaches-an-agent) resources that agents reference, and the providers behind them. The ModelConfig form offers `apiFormat` and `reasoningEffort` as lists of the accepted values.                                                                                                                                                                                                                                                                                                                                                           |
+| **MCP Servers** | Connected RemoteMCPServer**RemoteMCPServer**A Kubernetes custom resource pointing at a Model Context Protocol server that the cluster can reach. It is the only server kind that an AgentTemplate tool binding accepts.[Learn more](../skills-and-mcp/about-tools.md#mcp-tools) resources and the tools discovered from each.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **Policies**    | The [EgressPolicy](../egress-policies.md) resources, which list the extra HTTP(S) hosts that agents and sandbox templates can reach. The page has one tab, **Egress Policies**. For more information, see [Manage policies in the UI](../egress-policies.md#manage-policies-in-the-ui).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Prompts**     | Prompt libraries, which store reusable fragments that an AgentTemplate includes in its instructions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **Substrate**   | WorkerPools, Actors, and Workers, read from both Kubernetes and the Agent Substrate API.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+Start at the **Agents** page to review your agents and the resources behind them. The page lists each resource kind on its own tab: **Agents**, **Templates**, and **Harnesses**.
+
+<figure><img src="../../../.gitbook/assets/kagent ui agents.png" alt="The Agents page, listing agents, templates, and harnesses"><figcaption><p>Figure: The Agents page</p></figcaption></figure>
+
+<figure><img src="../../../.gitbook/assets/kagent ui agents dark.png" alt="The Agents page, listing agents, templates, and harnesses"><figcaption><p>Figure: The Agents page</p></figcaption></figure>
+
+The **Agents** tab authors the Agent custom resource directly. Create one to pair a template with a Harness, edit one to change either side, and delete one to retire the pairing. Deleting an Agent leaves its Sessions in place, along with the AgentTemplate and Harness that it referenced. For CLI steps, see [Create your first agent](../../tutorials/build-and-configure/your-first-agent.md).
+
+Most resources have a details page. Select a row on the **Templates**, **Harnesses**, **Models**, **Schedules**, **Prompts**, or **Policies** list to open it, or hold Ctrl or Cmd as you select the row to open the page in a new tab. On the **Agents** tab, selecting a row starts a new conversation with the agent. To open an agent’s page, select the agent’s name in the side panel of one of its conversations.
+
+An agent’s page shows its status, namespace, and current revision. The header has the **New conversation**, **Edit agent**, **New agent from this**, and **Delete agent** buttons, and the page has three tabs.
+
+| Tab               | Shows                                                                                                                                                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**      | The parts of the agent, including the Harness and its runtime, AgentTemplate, model, instructions, MCP tools, and agent templates that the agent calls as tools. Each tool shows whether it asks for approval before it runs. |
+| **Conversations** | The agent’s conversations, which you can search by name, ID, or the person who started them.                                                                                                                                  |
+| **Schedules**     | The schedules that run the agent.                                                                                                                                                                                             |
+
+The Harness, MCP server, and Model pages show the resource’s configuration. The Harness and MCP server pages also list what uses the resource.
+
+| Page       | Shows                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Harness    | The runtime, workload image, worker pool, snapshot location, and environment. The **Used by** card lists the Agents and AgentTemplates that use the Harness. |
+| MCP server | The server’s tools on the **Tools** tab, and the AgentTemplates that reference the server on the **Referenced by** tab. One search box filters both tabs.    |
+| Model      | The provider, model, credential type, allowed namespaces, parameters, and default headers.                                                                   |
+
+The Agent form asks for the Harness first and preselects one. When no suitable Harness exists, **New harness** opens the Harness form inline, and the Agent form keeps what you entered. The form warns you when the chosen Harness and ModelConfig are incompatible, and it shows a field’s validation error after you leave or fill in that field. When you save, the form shows every remaining error. When the last update of an Agent failed, the agent’s page shows the reason.
+
+The **Harnesses** tab creates Harnesses and edits them in place. For the kagent, Codex, and Claude runtimes, the image is optional, because each runtime has a default. The worker pool field suggests the WorkerPools in the cluster as you type, and the snapshot location starts with a default value that you can change.
+
+Use the actions menu at the end of a row to create a resource from an existing one. Use the menu when you want a variant of a resource, such as a second Harness with a different worker pool.
+
+1. On the **Agents** page, open the actions menu at the end of the row for the resource that you want to copy.
+2. Select the create option for the tab that you are on.
+   * **Agents** tab: **New agent from this**
+   * **Templates** tab: **New agent template from this**
+   * **Harnesses** tab: **New harness from this**
+3. In the create form, change the name. The form fills in the settings of the existing resource and a name that ends in `-copy`.
+4. Change any other settings, then save the new resource.
+
+## Create the example agents with the Quickstart
+
+The Quickstart wizard at `/agents/quickstart` creates the example Harness, AgentTemplates, and Agents that the chart ships, including the `platform-agent`. To open it, select **Quickstart** on the dashboard or the **Agents** page. The empty **Agents**, **Templates**, and **Harnesses** tabs also link to it.
+
+<figure><img src="../../../.gitbook/assets/kagent ui quickstart.png" alt="The Harness step of the Quickstart wizard"><figcaption><p>Figure: The Harness step of the Quickstart wizard</p></figcaption></figure>
+
+<figure><img src="../../../.gitbook/assets/kagent ui quickstart dark.png" alt="The Harness step of the Quickstart wizard"><figcaption><p>Figure: The Harness step of the Quickstart wizard</p></figcaption></figure>
+
+1. In the **Harness** step, select an existing Harness, or create the example Harness on the default WorkerPool.
+2. In the **Model** step, select the ModelConfig that the new AgentTemplates use, or create one.
+3. In the **Templates** step, create the specialist AgentTemplates, such as the Kubernetes, Helm, and Istio specialists. Each template loads a built-in skill from the `kagent-tools` image. When the `examples.enabled` Helm value is `false`, the built-in skills are not installed, and the step shows a `helm upgrade` command to copy in place of a **Create** button. After you run the command, reload the page.
+4. In the **Agents** step, create the `platform-agent`, which passes each question to the specialist AgentTemplate for its area. To use the specialists directly, create one Agent for each template.
+5. In the **Summary** step, review the resources that the wizard created. Select a name to open the resource. You can start a conversation with an agent after it reports ready.
+
+### Customize the Quickstart for a private chart
+
+The Quickstart `helm upgrade` command, the documentation links in the UI, and the community links on the getting-started view assume an installation from the public chart. To change them, set the following environment variables in the `ui.env` Helm value. A variable that you omit or leave empty keeps its default.
+
+| Variable                         | Description                                                                                                                                                       | Default                                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `KAGENT_UI_CHART_REF`            | The chart in the Quickstart `helm upgrade` command, such as a chart in a private registry.                                                                        | `oci://ghcr.io/kagent-dev/kagent/helm/kagent` |
+| `KAGENT_UI_ENABLE_TOOLS_HINT`    | Whether the command adds `--set kagent-tools.enabled=true`. When set to `false`, the Quickstart shows a note about the tool server and its cluster-admin default. | `true`                                        |
+| `KAGENT_UI_DOCS_URL`             | Where the UI’s documentation links point, including the link to sandbox templates.                                                                                | `https://kagent.dev/docs/kagent`              |
+| `KAGENT_UI_SHOW_COMMUNITY_LINKS` | Whether the getting-started view shows the GitHub and Community links.                                                                                            | `true`                                        |
+
+For example, the following values point the Quickstart at a mirrored chart and hide the community links. A values file replaces the whole `ui.env` list. Include any entries that you already set. For a Helm installation, save the current values and pass them to `helm upgrade` together with this file, as in <a href="../../operations/run-and-maintain/upgrade.md#prepare-to-upgrade" target="_blank">Prepare to upgrade</a>. For a CLI installation, set the values in the `install.kagent.values` field of the <a href="../../install-kagent/advanced-install.md#cli-helm-values" target="_blank">CLI configuration file</a>.
+
+```yaml
+ui:
+  env:
+    - name: KAGENT_UI_CHART_REF
+      value: oci://registry.example.com/kagent/helm/kagent
+    - name: KAGENT_UI_SHOW_COMMUNITY_LINKS
+      value: "false"
+```
+
+## Read a conversation
+
+Starting a new conversation with an agent and sending a message creates a Session**Session**A running conversation with one Agent. Unlike the resources it is built from, a Session is not a Kubernetes resource: kagent's gRPC API creates it and its PostgreSQL database tracks it.[Learn more](../../overview/core-concepts.md#session), which is one conversation scheduled onto an Agent Substrate Actor**Actor**The sandboxed unit of compute, provided by Agent Substrate, that runs a Session's conversation loop. Every Session is backed by one.[Learn more](../../overview/core-concepts.md#actor). The conversation view shows the transcript, the tool calls that the agent made along the way, and the checkpoint controls for the conversation.
+
+<figure><img src="../../../.gitbook/assets/kagent ui chat.png" alt="A conversation with an agent, showing a named snapshot and the controls on its mark"><figcaption><p>Figure: A conversation with an agent</p></figcaption></figure>
+
+<figure><img src="../../../.gitbook/assets/kagent ui chat dark.png" alt="A conversation with an agent, showing a named snapshot and the controls on its mark"><figcaption><p>Figure: A conversation with an agent</p></figcaption></figure>
+
+The UI labels a checkpoint**Checkpoint**A durable pin on the snapshot that a Session most recently suspended to, and a record of how far its transcript had advanced. Not a new state: tagging copies the snapshot so that Agent Substrate does not collect it, and a second Session can be forked from it.[Learn more](../../operations/substrate-runtime/suspend-and-resume.md#checkpoints) **Snapshot**. The label names the pin, not the Agent Substrate snapshot**Snapshot**The stored state that an Actor suspends to, held in object storage. Resuming restores the Actor from its most recent snapshot, which is what makes suspending idle agents cheap.[Learn more](../../operations/substrate-runtime/suspend-and-resume.md#what-a-snapshot-captures) beneath it. Agent Substrate writes a snapshot each time an Actor suspends, and a checkpoint pins one of those snapshots so that Agent Substrate does not collect it.
+
+To take a checkpoint, select the save icon beside the message box. kagent pins the snapshot that the Session most recently suspended to, and records how far the transcript advanced. To understand how pinning works, and why a turn must be complete first, see [Checkpoints](../../operations/substrate-runtime/suspend-and-resume.md#checkpoints).
+
+A checkpoint appears in the transcript as a mark that shows the snapshot name and the following controls.
+
+* **Fork** starts a new Session from the checkpoint. The new Session replays the conversation through the pinned turn and then continues on its own. For what a fork keeps from its source, see [Checkpoints](../../operations/substrate-runtime/suspend-and-resume.md#checkpoints).
+* **Rename** replaces the default snapshot name, which kagent generates from the Session ID and the pinned turn when it creates the checkpoint. Clearing the name restores that generated default.
+* **Delete** removes the checkpoint and releases the snapshot that it pinned. Agent Substrate is then free to collect that snapshot.
+
+Select the mark to open the record behind it. The record shows the checkpoint’s ID, turn, state, and age.
+
+{% hint style="info" %}
+A checkpoint is always taken at the latest turn boundary, so the UI offers checkpoint controls on your own most recent message and not on earlier ones.
+{% endhint %}
+
+The bell icon on the latest message of a task opens **Task notifications**. Use it to add, edit, or remove the callback URLs that kagent posts task updates to. A new callback receives only the updates that its task sends after you register it, and only when the task needs input or reaches a final state. After the task finishes, you can view and remove its callbacks, but you cannot add or edit them. For how kagent delivers and signs a callback, see [Register task callbacks](../../tutorials/connect-agents/call-an-agent-over-a2a.md#task-callbacks).
+
+The UI renders an agent’s replies as markdown. A fenced code block whose language is `mermaid` appears as a diagram, in the light or dark theme that the UI uses. While a diagram loads, or when its source does not parse, the UI shows the source in a code block, so a reply never loses content.
+
+Tool calls appear in a collapsible group. Each row opens to show the arguments and result as JSON, and for an MCP tool, the tool description and a link to its server.
+
+When the agent asks to run a tool that requires approval, the UI shows an approval prompt.
+
+* For one tool, select **Approve** or **Reject**. After **Reject**, enter an optional reason in **Deny reason**, and then select **Send rejection**.
+* For several tools, select **Allow** or **Deny** on each row, or select **Allow all** or **Deny all**. A denied row has a **Deny reason** field. After every row has a decision, select **Submit decisions**.
+
+After you send your decision, a record of the allowed and denied tools replaces the prompt.
+
+On chat pages, select **Keyboard shortcuts** in the sidebar, or press `?`, to open the shortcuts dialog. In the dialog, you can change, clear, or reset each configurable shortcut, or restore all defaults. On macOS, `Cmd` replaces `Ctrl` in the following defaults.
+
+| Action                        | Default shortcut   | Configurable |
+| ----------------------------- | ------------------ | ------------ |
+| Send a message                | `Enter`            | No           |
+| Add a new line                | `Shift+Enter`      | No           |
+| Send a message (alternate)    | `Ctrl+Enter`       | Yes          |
+| Go to the message box         | `/`                | Yes          |
+| Start or stop dictation       | `Ctrl+Shift+Space` | Yes          |
+| Stop dictation                | `Esc`              | No           |
+| Jump to the latest message    | `End`              | Yes          |
+| Show shortcuts                | `?`                | Yes          |
+| Show shortcuts while you type | `Ctrl+/`           | Yes          |
+
+While the agent replies, the **Send** button becomes **Queue**. A queued message appears in the **Queued** list above the message box, and the UI sends queued messages one at a time, each after the agent finishes its turn. When a turn fails, the UI stops sending the queue.
+
+* To change a queued message, select it. The message returns to the message box, together with every message that was queued after it.
+* To remove a queued message, select its delete icon.
+* To move the whole queue back into the message box, press Up Arrow in an empty message box, or with the cursor at the start of the box.
+* To reuse a message that you already sent in the conversation, press Up Arrow until the message appears in the message box. Press Down Arrow to step forward again. When messages are queued, the first Up Arrow restores the queue instead.
+
+**Stop** also moves the queue into the message box without sending it. The queue stays in place when you leave the conversation and return, but reloading the page discards it.
+
+To dictate a message, select the microphone button beside the message box, and then speak. The UI adds the words after any text that you typed, in your browser’s language. Any edit to the message box, such as typing, pasting, or deleting, stops dictation. The button appears only in a browser that supports the Web Speech API, such as Chrome. The browser performs the speech recognition, and Chrome does so by sending the audio to a Google service.
+
+## Attach files to a message
+
+In the conversation view for agents on the `kagent` runtime, you can attach files to send with a message. The agent reads the attached files. You can ask the agent about a log, a manifest, or a screenshot without pasting the contents into the message box.
+
+Stage files in any of the following ways.
+
+* Select the paperclip beside the message box, then choose the files.
+* Drop files anywhere in the conversation view.
+* Paste a file or an image from your clipboard. A clipboard that also contains plain text pastes the text instead, so that a copy from a word processor keeps its text rather than its image rendering.
+
+Sent files stay in the transcript as download chips, and reloading the page redraws them. How a file reaches the model depends on its type and on the agent’s model provider.
+
+* **Text files**, such as Markdown, CSV, JSON, YAML, and HTML, reach the model as text, regardless of the provider.
+* **PDF, Word (`.docx`), Excel (`.xlsx`), and PowerPoint (`.pptx`) files** depend on the API format of the model. When the ModelConfig sets `apiFormat: responses` in its `openAI` or `azureOpenAI` block, the model receives the file and reads the document itself. Every other model receives the note `[Uploaded file "report.pdf" (application/pdf) could not be read as text.]` instead of the contents. When the files in a Session total more than 50 MB, the model receives only the newest files, and a note replaces each older file.
+* **Images** reach the providers that accept them. Amazon Bedrock, Ollama, and SAP AI Core receive a note in place of the image.
+
+When the message text includes a link to a file of an accepted type other than HTML, such as `https://example.com/q3-report.pdf`, the UI also sends the link as a file link. When the ModelConfig sets `apiFormat: responses`, or the provider is Gemini, the model fetches the file itself. The provider must therefore be able to reach the link. The UI does not send a link to an IP address or to a local hostname, such as one that ends in `.svc` or `.local`, because the provider cannot reach such a host. Every other model receives the link as text, and an agent with a fetch tool can read the file from it. Only the message that includes a link sends it as a file. In later turns, the model receives the bare URL as text.
+
+An empty file, or one that contains only whitespace, reaches the model as the note `[Uploaded file "notes.txt" (text/plain) contained no extractable text.]`, so the agent reports the gap.
+
+Different components between the browser and the model enforce the attachment limits:
+
+| Limit                                    | Value                                                                                                                                                       | Enforced by                                                                                                                      |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Accepted file types                      | Plain text, Markdown, CSV, JSON, XML, YAML, HTML, PDF, Word (`.docx`), Excel (`.xlsx`), and PowerPoint (`.pptx`) files, and PNG, JPEG, GIF, and WebP images | The UI, as you stage each file. The UI reports a rejected file by name.                                                          |
+| Total size of the files in one message   | 10 MB                                                                                                                                                       | The UI, as you stage each file.                                                                                                  |
+| Text read from one file                  | 200,000 characters                                                                                                                                          | The runtime, which appends `[truncated]` to a longer file.                                                                       |
+| gRPC message that the kagent API accepts | 16 MiB                                                                                                                                                      | The controller’s gRPC server, and every kagent gRPC client. The limit is a compiled-in constant that a Helm value cannot change. |
+| Request body that the UI’s nginx accepts | `ui.nginx.clientMaxBodySize`, default `20m`                                                                                                                 | The UI pod’s nginx. The default sits just above the 16 MiB gRPC message limit.                                                   |
+
+The UI falls back to the file extension when the browser does not report a media type for a file, or reports the wrong one. For example, browsers do not report a media type for `.md` files.
+
+If you host a reverse proxy in front of the UI, the proxy applies its own body-size limit. A default nginx allows only `1m`. To raise the limit, see [Serve the UI under a sub-path](serve-the-ui-under-a-sub-path.md#proxy-shapes).
+
+## Check Agent Substrate capacity
+
+The **Substrate** page shows whether Agent Substrate has capacity to run an agent. It reads WorkerPools and ActorTemplates from Kubernetes, and live Actors and Worker assignments from the Agent Substrate API.
+
+<figure><img src="../../../.gitbook/assets/kagent ui substrate.png" alt="The Substrate page, showing one worker pool and no running actors"><figcaption><p>Figure: The Substrate page</p></figcaption></figure>
+
+<figure><img src="../../../.gitbook/assets/kagent ui substrate dark.png" alt="The Substrate page, showing one worker pool and no running actors"><figcaption><p>Figure: The Substrate page</p></figcaption></figure>
+
+Read the page from the top tiles down.
+
+| Tile                  | Means                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Worker pools**      | WorkerPools**WorkerPool**A Kubernetes custom resource declaring how many Workers to keep running and which sandbox class they use. An operator must provision one before any Agent can compile.[Learn more](../../overview/agent-substrate-architecture.md#workers-and-workerpools) that an operator has provisioned. A Harness cannot run an agent until at least one WorkerPool exists. |
+| **Templates ready**   | ActorTemplates**ActorTemplate**The compiled, immutable definition that the kagent controller produces from an Agent. Every Actor is created from one.[Learn more](../../overview/agent-substrate-architecture.md#actortemplate) that have compiled and are ready to be instantiated.                                                                                                      |
+| **Actors running**    | Live Actors. Each Actor runs one Session.                                                                                                                                                                                                                                                                                                                                                 |
+| **Workers busy**      | Workers**Worker**A pre-started, sandboxed pod that hosts at most one Actor at a time. Actors are multiplexed across a pool of Workers over time.[Learn more](../../overview/agent-substrate-architecture.md#workers-and-workerpools) currently assigned to an Actor, against the total provisioned.                                                                                       |
+| **Requested filters** | The filters this page asked for, not what the API returned. Reads `none` until you set a filter, then `K8s: <namespace>; ATE: <atespace>`, with `any` in place of a filter that you leave empty.                                                                                                                                                                                          |
+
+On a fresh installation that has no agents, such as a Helm installation that leaves `examples.enabled` set to `false`, the page reports one WorkerPool, zero ActorTemplates, and zero Actors. After `kagent install` with the default profile, the page also reports the ActorTemplate of the example `platform-agent`, because kagent prepares an agent’s runtime before anyone starts a conversation with it. The **Workers busy** tile reads `0/1`, and the Workers table lists the pool’s single worker with the pod that backs it. That unassigned worker confirms that capacity is provisioned and waiting for the first agent. The Actors table reads `No actors visible in this scope.`
+
+When you [restrict kagent to specific namespaces](../../operations/run-and-maintain/run-agents-in-multiple-namespaces.md#restrict-kagent-to-specific-namespaces), the Substrate page reads only the watched namespaces and the atespaces whose names kagent derives from those namespaces. Empty filters cover every watched namespace. A filter that specifies any other namespace or atespace fails with a `PermissionDenied` error. An installation that watches every namespace reads the entire Agent Substrate.
+
+{% hint style="info" %}
+When the Substrate page cannot reach the Agent Substrate API, it reports the failure rather than an empty result. A warning above the tables shows the error, and the Actors table reads `This read could not reach ate-api, so there may be actors it did not see.` On a cluster that does have agents, `No actors visible in this scope.` means that the read succeeded and matched nothing, so check the **Kubernetes namespace** and **ATE atespace** filters.
+{% endhint %}
+
+## Expose the UI outside the cluster
+
+Port-forwarding suits local access and stops when you close the terminal. For a deployment that a team reaches, change how the chart publishes the service. Add any of the following values to the `helm upgrade --install kagent` command from [Install kagent with Helm](../../install-kagent/advanced-install.md#install-kagent-helm).
+
+### LoadBalancer service
+
+To provision a cloud load balancer for the UI, set the service type.
+
+```yaml
+ui:
+  service:
+    type: LoadBalancer
+```
+
+Then read the external address from the service.
+
+```bash
+kubectl get svc -n kagent kagent-ui
+```
+
+### OpenShift route
+
+On OpenShift clusters, kagent creates an edge-terminated `Route` for the UI whenever the `route.openshift.io/v1` API is present. The route is enabled by default through `ui.route.enabled`.
+
+The chart raises the default HAProxy timeout to 120 minutes, because agent conversations keep long-lived streaming connections open, and a shorter timeout terminates them mid-reply. To change the timeout, set the annotation.
+
+```yaml
+ui:
+  openshiftRoute:
+    annotations:
+      haproxy.router.openshift.io/timeout: 60m
+```
+
+To front the UI with your own ingress instead, set `ui.route.enabled: false` so that kagent does not create the route.
+
+### Gateway API HTTPRoute
+
+On a cluster that runs a Kubernetes Gateway API implementation such as kgateway, Istio, or Envoy Gateway, publish the UI through an `HTTPRoute`.
+
+```yaml
+ui:
+  httpRoute:
+    enabled: true
+    parentRefs:
+      - name: my-gateway
+        namespace: gateway-system
+    hostnames:
+      - kagent.example.com
+```
+
+The `parentRefs` field is required when `enabled` is `true`, and it must reference a `Gateway` that already exists. The `HTTPRoute` resource also requires the Gateway API custom resource definitions (`gateway.networking.k8s.io/v1`) in the cluster.
+
+## Next steps
+
+<table data-column-title-hidden data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>Create your first agent</strong></td><td>Pair an AgentTemplate with a Harness, then hold a conversation with the result.</td><td><a href="../../tutorials/build-and-configure/your-first-agent.md">your-first-agent.md</a></td></tr><tr><td><strong>Tracing</strong></td><td>Follow one agent request from the controller through to the Actor that ran it.</td><td><a href="../../operations/observability/tracing.md">tracing.md</a></td></tr><tr><td><strong>Audit prompts</strong></td><td>Capture every prompt and reply in your traces for security and compliance review.</td><td><a href="../../operations/observability/audit-prompts.md">audit-prompts.md</a></td></tr></tbody></table>
+
+[Serve the UI under a sub-path](serve-the-ui-under-a-sub-path.md)

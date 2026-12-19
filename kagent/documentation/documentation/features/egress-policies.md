@@ -1,0 +1,332 @@
+# Egress policies
+
+Verified : Automated tests passed for: Kubernetes resources: The Kubernetes resources on this page were checked against their API schemas. End-to-end run: Every step ran in a fresh test environment and the results were checked.
+
+Grant an Agent or a standalone sandbox access to HTTP and HTTPS destinations beyond its model and tools, and inject a credential into requests to those destinations.
+
+An Agent**Agent**A Kubernetes custom resource that pairs one AgentTemplate with one Harness. Each side takes either an inline spec or a reference to an existing resource, and the controller compiles the pair into a revision.[Learn more](../overview/core-concepts.md#agent) reaches only the destinations that its AgentTemplate needs, such as its model provider, its Model Context Protocol (MCP) servers, and its skill sources. kagent infers these destinations and compiles them into the agent’s [egress policy](../operations/substrate-runtime/egress-control.md#policy-generation). The egress gateway denies every other destination.
+
+To grant an Agent or SandboxTemplate access to destinations beyond the inferred set, create an EgressPolicy resource. The Agent or SandboxTemplate selects one or more policies by name in its `spec.egressPolicyRefs` field. An EgressPolicy only adds access, and cannot remove a destination that kagent inferred from the model or the tools.
+
+A policy can also have the gateway add a credential to each request. The credential can be a value from a Kubernetes Secret, a token that identifies the calling agent, or a value from an [external credential provider](egress-policies.md#use-an-external-credential-provider). The credential never enters the agent’s sandbox. Typical uses include a package registry that a skill installs from, or an internal API that a tool script calls.
+
+## Before you begin
+
+Create the resource that you want to grant access to. The examples on this page use the `kagent` namespace.
+
+* **Agent**: [Create your first agent](../tutorials/build-and-configure/your-first-agent.md), so that you have the `my-first-agent` Agent. Use commands in the “Agent” tabs in the following steps.
+* **Standalone sandbox**: Create a SandboxTemplate named `python`, as described in [Create a SandboxTemplate](sandboxes/set-up-sandbox-templates.md#create-a-sandboxtemplate). Use commands in the “Standalone sandbox” tabs in the following steps.
+
+## Grant access to a destination
+
+Create an EgressPolicy that lists the destinations that you want to grant access to, and then select the policy on the Agent or SandboxTemplate. The following example shows the steps for an Agent.
+
+1.  Check that the destination is blocked before you grant access.
+
+    A destination that no grant allows does not resolve, so the connection fails.
+2.  Create the EgressPolicy in the namespace of the Agent or SandboxTemplate. A resource can select only the policies in its own namespace. This example grants access to the npm registry and the Node.js download site.
+
+    ```yaml
+    kubectl apply -f - <<EOF
+    apiVersion: api.kagent.dev/v1alpha3
+    kind: EgressPolicy
+    metadata:
+      name: node-dependencies
+      namespace: kagent
+    spec:
+      destinations:
+        - origin: https://registry.npmjs.org
+        - origin: https://nodejs.org
+    EOF
+    ```
+
+    Review the following table to understand this configuration. Each destination grants one origin, and the grant covers every path on that origin. For the complete schema, see the [API reference](../reference/api-reference.md#egresspolicy).
+
+    | Field                   | Description                                                                                                                                                                                                                                                                                                                                                            |
+    | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `destinations`          | The destinations to grant, from 1 to 64 entries.                                                                                                                                                                                                                                                                                                                       |
+    | `destinations[].origin` | A scheme, a DNS hostname, and an optional port, such as `https://registry.npmjs.org` or `https://search.example.com:8443`. An origin has no path, and a wildcard can replace only the leftmost label of the hostname, such as `https://*.example.com`. For all of the accepted forms and the limits, see [Origin format and limits](egress-policies.md#origin-format). |
+    | `destinations[].rules`  | Optional. A list of 1 to 16 credential rules for the gateway to apply to each request. For more information, see [Inject a credential](egress-policies.md#inject-a-credential).                                                                                                                                                                                        |
+3.  Update the Agent or SandboxTemplate to reference the policy in the `spec.egressPolicyRefs` field. Each reference takes a `name`, and an optional `group` and `kind` that default to `api.kagent.dev` and `EgressPolicy`. Each name can appear only once in the list, even in references to different kinds. The API server rejects a `group` other than `api.kagent.dev` unless the reference also sets a `kind` other than `EgressPolicy`. kagent resolves only the `EgressPolicy` kind. A reference to another kind passes API validation. The `EgressPoliciesApplied` condition then reports `InvalidKind`.
+
+    <div data-gb-custom-block data-tag="hint" data-style="info" class="hint hint-info"><p>A kagent 1.0.x controller ignores <code>group</code> and <code>kind</code>, and selects the EgressPolicy of the same name. Before you roll back to kagent 1.0.x, remove every reference to another kind.</p></div>
+4.  Check that kagent accepted the policy. The `EgressPoliciesApplied` condition reports `True` with the reason `Applied` when kagent has validated every selected policy and sent its rules to the egress gateway. The condition does not test a request, so it can report `True` for a moment before running Sessions pick up the change.
+
+    Example output:
+
+    ```console
+    True Applied All requested egress grants are admitted
+    ```
+5.  Send the same request again. The condition from the previous step does not test a request, so this result shows whether the Agent or Sandbox reaches the destination now.
+
+    The update is asynchronous, so if the result still says `blocked`, wait a few seconds and send the request again.
+
+The grant reaches existing workloads as well as new ones. kagent updates the policy of every running and suspended Actor without restarting it. For an Agent, this update covers every Session**Session**A running conversation with one Agent. Unlike the resources it is built from, a Session is not a Kubernetes resource: kagent's gRPC API creates it and its PostgreSQL database tracks it.[Learn more](../overview/core-concepts.md#session). For a SandboxTemplate, the update covers every Sandbox that was created from the template. The update is asynchronous, so a request that is sent immediately after the change might still use the previous policy. A grant is not part of a snapshot. If you revoke a grant while a Session or Sandbox is suspended, the grant stays revoked when the Session or Sandbox resumes.
+
+## Inject a credential
+
+The gateway can add a credential to each request for an origin. The agent sends the header with a placeholder value, and the gateway replaces this value as the request passes through. The credential is not stored in the agent’s revision and never reaches the sandbox. The following steps inject a value from a Kubernetes Secret. To inject a token that identifies the calling agent, see [Inject the Actor’s token](egress-policies.md#inject-the-actors-token).
+
+1.  Create the Secret in the namespace of the EgressPolicy. To rotate the credential later, update the Secret. The gateway reads the value from the Secret, so the agent’s revision does not change. The gateway caches a credential for up to five minutes, so requests can carry the previous value until the cache refreshes. You do not need to restart the agent or the sandbox.
+
+    ```bash
+    kubectl create secret generic ticket-auth -n kagent \
+      --from-literal=token=<your-api-token>
+    ```
+
+    Deleting the Secret revokes the whole grant, not only the credential. The policy becomes invalid, the `EgressPoliciesApplied` condition reports `InvalidEgressPolicy`, and requests to the destination fail. Recreating the Secret restores the grant. If the new Secret holds a different value, the gateway can keep injecting the previous value until its credential cache refreshes.
+2.  Create an EgressPolicy with a credential rule for the destination.
+
+    ```yaml
+    kubectl apply -f - <<EOF
+    apiVersion: api.kagent.dev/v1alpha3
+    kind: EgressPolicy
+    metadata:
+      name: ticket-api
+      namespace: kagent
+    spec:
+      destinations:
+        - origin: https://tickets.example.com
+          rules:
+            - header: Authorization
+              prefix: "Bearer "
+              secretKeyRef:
+                name: ticket-auth
+                key: token
+    EOF
+    ```
+
+    Review the following table to understand this configuration. The gateway sets the header to the prefix followed by the Secret value.
+
+    | Field                  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+    | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `origin`               | The destination. An origin with a credential must be exact, so the API server rejects a wildcard origin. On a cleartext `http` origin, the credential is readable on the path between the gateway and the destination. Use an `http` origin with a credential only for an in-cluster service whose traffic a service mesh encrypts.                                                                                                                                    |
+    | `rules`                | The credential rules for the destination, from 1 to 16 entries. Each rule applies to every request to the origin. Header names must be unique, ignoring case. A destination cannot set both `rules` and the deprecated `authentication` field.                                                                                                                                                                                                                         |
+    | `rules[].header`       | The request header that carries the credential, such as `Authorization` or `X-API-Key`. The API server rejects the headers that control routing and framing, such as `Host` and `Content-Length`, and the `Proxy-Authorization`, `Proxy-Authenticate`, and `Cookie` headers.                                                                                                                                                                                           |
+    | `rules[].prefix`       | Optional. Text that the gateway puts before the credential value. The prefix is literal. Include the trailing space, as in `"Bearer "`. When the prefix is omitted or empty, the header contains only the credential value.                                                                                                                                                                                                                                            |
+    | `rules[].secretKeyRef` | The Secret and key that store the credential. Both `name` and `key` are required, and the reference cannot be optional. Each rule sets exactly one of `secretKeyRef`, `actorJwt`, and `credentialProvider`. For the token alternative, see [Inject the Actor’s token](egress-policies.md#inject-the-actors-token). For a credential that is not stored in a Secret, see [Use an external credential provider](egress-policies.md#use-an-external-credential-provider). |
+3. Select the policy. A merge patch replaces the whole `egressPolicyRefs` list, so the command also keeps `node-dependencies`. Include every policy that the resource needs.
+4.  In the script or SDK that sends the request, send the header with a placeholder value. The gateway replaces a header that the request already sends, and it does not add a header that is missing. Selecting a policy does not configure a tool or set an environment variable. The client must also trust the egress gateway’s certificate authority. kagent provides this certificate authority to every Actor. For the variables that carry the trust bundle, see [Environment variables on an Actor](agents/agent-harness.md#environment-variables-on-an-actor).
+
+    ```bash
+    curl -H 'Authorization: Bearer kagent-credential-injected' \
+      https://tickets.example.com/tickets
+    ```
+
+### Inject the Actor’s token
+
+A Secret-backed credential is the same for every agent that selects the policy, so the destination cannot tell the agents apart. When an internal API must authorize or audit each agent, inject a token that identifies the calling Actor**Actor**The sandboxed unit of compute, provided by Agent Substrate, that runs a Session's conversation loop. Every Session is backed by one.[Learn more](../overview/core-concepts.md#actor) instead. This method covers the requests that an agent’s own code sends, such as a `curl` command or a script that a skill runs. For model and MCP server calls, set `actorJwt` on the ModelConfig or the RemoteMCPServer, as described in <a href="../operations/substrate-runtime/identity.md#actor-tokens-for-other-services" target="_blank">Actor tokens for other services</a>.
+
+The gateway mints, injects, and refreshes the token, so the policy needs no Secret, and you have no credential to rotate.
+
+1.  Create an EgressPolicy with a credential rule that sets `actorJwt`. The gateway replaces the header with the prefix followed by a newly issued Actor token.
+
+    ```yaml
+    kubectl apply -f - <<EOF
+    apiVersion: api.kagent.dev/v1alpha3
+    kind: EgressPolicy
+    metadata:
+      name: ticket-api
+      namespace: kagent
+    spec:
+      destinations:
+        - origin: https://tickets.example.com
+          rules:
+            - header: Authorization
+              prefix: "Bearer "
+              actorJwt:
+                audiences: [ticket-api]
+                expirationSeconds: 900
+    EOF
+    ```
+
+    Review the following table to understand this configuration. For the token’s claims and how the destination validates it, see <a href="../operations/substrate-runtime/identity.md#actor-tokens-for-other-services" target="_blank">Actor tokens for other services</a>.
+
+    | Field                                | Description                                                                                                                                                                               |
+    | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `rules[].actorJwt.audiences`         | The services that can accept the token, between 1 and 16 values. The destination checks that its own audience is in the list. The API server rejects the reserved value `kagent-runtime`. |
+    | `rules[].actorJwt.expirationSeconds` | Optional. The token lifetime, between 300 and 3600 seconds. Defaults to 900.                                                                                                              |
+2. Select the policy. A merge patch replaces the whole `egressPolicyRefs` list, so include every policy that the resource needs.
+3.  In the client that sends the request, send the header with a placeholder value.
+
+    ```bash
+    curl -H 'Authorization: Bearer kagent-credential-injected' \
+      https://tickets.example.com/tickets
+    ```
+
+### Use an external credential provider
+
+Some credentials are minted on demand and never stored in a Kubernetes Secret, such as a GitHub App installation token. For these credentials, the gateway can fetch the value from an external credential provider that an administrator registers with Agent Substrate. Every namespace in the installation can use a registered provider. With each request, the gateway sends the provider the SPIFFE ID of the calling Actor. The provider must authorize the request by that identity.
+
+The provider that you register must be a gRPC service that implements the `FetchSecret` method of the Agent Substrate `CredentialProvider` API. The provider must accept connections only from the identity of the egress gateway, `spiffe://cluster.local/ns/ate-system/sa/atenet-egress`. For Google Cloud Secret Manager, use the <a href="https://github.com/agent-substrate-plugins/credprovider-gcp-secret-manager" target="_blank">credprovider-gcp-secret-manager</a> provider. To build a provider for another secret store, see <a href="https://github.com/agent-substrate/substrate/blob/v1.1.0/docs/guides/egress-credential-injection.md#for-credential-provider-developers" target="_blank">For credential provider developers</a> in the Agent Substrate documentation.
+
+1.  Save a Substrate values file that registers the provider with the Agent Substrate egress gateway.
+
+    ```bash
+    cat > substrate-credential-provider.yaml <<EOF
+    atenetEgress:
+      extraCredentialProviders:
+        - name: github-app.example.com
+          address: github-app-provider.credentials.svc.cluster.local:8443
+          cacheTtl: 60s
+    EOF
+    ```
+
+    Review the following table to understand this configuration.
+
+    | Field      | Description                                                                                                                                                                                                |
+    | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `name`     | The provider name that policies use.                                                                                                                                                                       |
+    | `address`  | The `host:port` that the gateway dials over mTLS. The provider’s serving certificate must chain to the Agent Substrate `servicedns` CA and list the address host as a subject alternative name.            |
+    | `cacheTtl` | Optional. How long the gateway reuses a fetched credential. Defaults to `5m`. A credential that the provider revokes stays in use until the cache entry expires. `0s` sends every request to the provider. |
+2. Apply the values file to the Agent Substrate release.
+3.  Create an EgressPolicy with a rule that sets `credentialProvider`.
+
+    ```yaml
+    kubectl apply -f - <<EOF
+    apiVersion: api.kagent.dev/v1alpha3
+    kind: EgressPolicy
+    metadata:
+      name: github-api
+      namespace: kagent
+    spec:
+      destinations:
+        - origin: https://api.github.com
+          rules:
+            - header: Authorization
+              prefix: "token "
+              credentialProvider:
+                name: github-app.example.com
+                path: my-org/token
+    EOF
+    ```
+
+    Review the following table to understand this configuration.
+
+    | Field                             | Description                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+    | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | `rules[].credentialProvider.name` | The name of a registered provider, as a lowercase DNS name. The API server rejects the reserved names `k8s.io`, `kagent.dev`, and any name that ends in `.kagent.dev`. kagent does not check that the provider is registered, so a request to an unregistered provider fails at the gateway.                                                                                                                                                  |
+    | `rules[].credentialProvider.path` | The credential within the provider, as one or more segments separated by `/`. Each segment starts with a letter or digit, and contains only letters, digits, `.`, `_`, and `-`. The provider defines what the path means. The gateway requests `ate-secret://<name>/<namespace>/<path>`, where `<namespace>` is always the namespace of the EgressPolicy, so this example requests `ate-secret://github-app.example.com/kagent/my-org/token`. |
+4. Select the policy. A merge patch replaces the whole `egressPolicyRefs` list, so include every policy that the resource needs.
+5.  In the script or SDK that sends the request, send the `Authorization` header with a placeholder value. The gateway replaces the placeholder with the prefix followed by the value that the provider returns. The gateway does not add a header that the request omits.
+
+    ```bash
+    curl -H 'Authorization: token kagent-credential-injected' \
+      https://api.github.com/installation/repositories
+    ```
+
+### Add more credential headers
+
+Some destinations need more than one credential header on every request. Add one rule for each header on the same destination. The following example sends a Secret-backed API credential and an Actor token to the same origin.
+
+```yaml
+kubectl apply -f - <<EOF
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  name: ticket-api
+  namespace: kagent
+spec:
+  destinations:
+    - origin: https://tickets.example.com
+      rules:
+        - header: Authorization
+          prefix: "Bearer "
+          secretKeyRef:
+            name: ticket-auth
+            key: token
+        - header: X-Actor-Token
+          prefix: "Bearer "
+          actorJwt:
+            audiences: [ticket-api]
+            expirationSeconds: 900
+EOF
+```
+
+The gateway does not add a missing header. Send each header in the request with a placeholder value.
+
+## Troubleshoot a grant
+
+The `EgressPoliciesApplied` condition on the Agent or SandboxTemplate reports whether kagent admitted the grants. This condition is independent of `Ready`. An Agent with a missing or invalid policy still reports `Ready`, and it still serves Sessions with its inferred destinations. The UI follows the same rule, so an Agent whose condition is `False` does not appear as failed.
+
+The condition message names the affected policies, and the reason identifies the problem.
+
+| Status  | Reason                 | Meaning                                                                                                                                                   |
+| ------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `True`  | `Applied`              | kagent admitted every selected policy.                                                                                                                    |
+| `False` | `EgressPolicyNotFound` | A selected policy does not exist, or is being deleted.                                                                                                    |
+| `False` | `InvalidEgressPolicy`  | A policy, a Secret reference, or the `egressPolicyRefs` list is invalid. For example, the Secret or its key does not exist.                               |
+| `False` | `EgressGrantConflict`  | A new grant conflicts with an existing one. kagent holds the new grants, and keeps the previously admitted grants that are still selected and compatible. |
+| `False` | `InvalidKind`          | A reference sets a `group` or `kind` other than those of an EgressPolicy.                                                                                 |
+
+A problem with one policy does not block the others. A policy that is missing or invalid does not grant any access, and the remaining policies still apply. An `egressPolicyRefs` list that is itself invalid revokes every grant for that resource. A name that is not a valid Kubernetes resource name, such as `Node-Deps`, never reaches the controller, because the API server rejects the resource when you apply it.
+
+A grant conflict happens in the following cases:
+
+* Two policies set a different Secret or prefix for the same origin and header.
+* A grant sets a credential for an origin that already has a credential from the model or a tool. The credential from the model or the tool always takes precedence.
+* A grant sets a credential for an origin that uses token passthrough. Token passthrough and a Secret credential cannot share an origin.
+* The compiled policy would exceed 256 rules.
+
+The `EgressPoliciesApplied` condition reports admission, not delivery. The admission check confirms that the Secret and its key exist, but not the value. When the gateway cannot produce a credential that a request needs, it denies the request with `503 Service Unavailable` instead of sending the placeholder upstream. The denial happens, for example, when the Secret key holds an empty value, or when the credential provider is unavailable for a credential that the gateway has not cached. A request without the credential header still goes through.
+
+In a Session or a standalone Sandbox, a destination that no grant allows does not resolve. A client therefore reports a name-resolution error, not an HTTP error. For example, `curl` fails with `Could not resolve host` and exit code `6`, and BusyBox `wget` reports `bad address`. A plain HTTP request that still reaches the gateway, such as one sent to an IP address, is refused with `403 Forbidden`. An HTTPS request to an IP address fails during the TLS handshake. For how to find a denied request in the gateway’s log, see [Diagnose a denied request](../operations/substrate-runtime/egress-control.md#diagnose-a-denied-request).
+
+A destination that redirects to another origin needs a grant for that origin as well. For example, a package registry often serves downloads from a separate host, so an install fails at that host until the policy grants it too.
+
+## Origin format and limits
+
+An origin can have only one value for each scheme, host, and port. The scheme must be `http` or `https`. When the port is omitted, kagent uses `443` for `https` and `80` for `http`. The API server rejects an origin that contains a path, a query, a fragment, user information, or an IP address.
+
+A wildcard can replace the leftmost label of the hostname. For example, `https://*.example.com` matches `api.example.com`, but it matches neither `example.com` nor `a.b.example.com`. The API server rejects `*` and `https://*.com`.
+
+A wildcard origin cannot take a credential, because the API server rejects a credential rule on a wildcard origin. When a wildcard and an exact origin with a credential both match a request, the exact origin’s credential wins, and the gateway injects it. The credential applies only to that scheme, host, and port. A request to another host that the wildcard matches, or to the same host on another port, arrives with its placeholder unchanged.
+
+The API server rejects an `egressPolicyRefs` list that selects more than 16 policies and a policy that lists more than 64 destinations. The compiled policy limit also counts the destinations that kagent inferred, so an Agent with many tools reaches it sooner.
+
+| Limit                                              | Value |
+| -------------------------------------------------- | ----- |
+| Policies that one Agent or SandboxTemplate selects | 16    |
+| Destinations in one policy                         | 64    |
+| Rules in the compiled policy of one Actor          | 256   |
+| Credential headers for one origin                  | 16    |
+
+## Manage policies in the UI
+
+You can create, edit, and delete EgressPolicy resources in the **Policies** page of the kagent UI without `kubectl`. The **Egress Policies** tab on the page lists the policies that you can read, with each policy’s name, namespace, origins, and authentication type, which can be **None**, **Secret key**, **Actor JWT**, or **Credential provider**. You can filter the list by name, origins, or namespaces by using the search box. For how to open the UI, see [Launch the UI](ui/launch-the-ui.md).
+
+Select a policy in the list to open its details page. The page lists each destination with its rules, and each rule with its header, prefix, and credential. The **Used by** table lists the Agents and SandboxTemplates in the policy’s namespace that select the policy, and shows **Applied**, **Not applied**, or **Not reported yet** for each one. The table includes only the resources that you can read, so it can list fewer resources than actually use the policy.
+
+The form checks each destination before it saves the policy. When an origin is a wildcard, the form turns off authentication for that destination and explains why. A destination can have up to 16 rules, one for each header. When you save a policy that uses the deprecated `authentication` field, the form writes the credential as a `rules` entry. A destination that uses Actor JWT authentication needs a header and at least one audience. Its **Token lifetime (seconds)** must be 300 to 3600, and a blank value uses 900 seconds. Saving an edit replaces the policy’s whole destination list with the destinations that the form shows.
+
+If someone saves the policy after you open it, the form shows **Your copy is out of date** and asks you to reload. Reloading discards your unsaved changes, so make them again after the reload.
+
+When you delete a policy that Agents or SandboxTemplates still select, the confirmation dialog states how many of them you can see. Those resources lose access to the policy’s destinations immediately, and the deletion cannot be undone.
+
+When you create or edit an Agent, the **Egress policies** field lists the policies in the Agent’s namespace, because an Agent cannot select a policy from another namespace. The **Details** section of a conversation with the Agent lists the selected policies under **Egress policies**, and each one links to its policy page.
+
+For who can reach this path, see [Access control](egress-policies.md#access-control).
+
+## Access control
+
+An EgressPolicy is namespace-scoped, and kagent does not check who may select it. A user who can create or edit an Agent or a SandboxTemplate in a namespace can select every EgressPolicy in that namespace and use its credentials. Treat the namespace as the boundary for sharing policies and the Secrets that they reference. To give each team a namespace of its own, see [Run agents in multiple namespaces](../operations/run-and-maintain/run-agents-in-multiple-namespaces.md). For more information about how Kubernetes role-based access control (RBAC) governs who can write these resources, see <a href="../operations/substrate-runtime/identity.md#the-kubernetes-plane" target="_blank">The Kubernetes plane</a>.
+
+To control who can grant access, give the permission to create and edit EgressPolicy resources only to administrators. The kagent controller also writes EgressPolicy resources, with its own service account, for the **Policies** page of the kagent UI and the `EgressPolicyService` API. By default, kagent does not authenticate that path, so any caller that reaches the kagent API can create, edit, or delete a policy regardless of their Kubernetes permissions. For more information, see <a href="../operations/substrate-runtime/identity.md#resources-that-the-api-writes" target="_blank">Resources that the API writes</a>.
+
+The gateway keeps a credential out of the sandbox, but it cannot stop an allowed destination from returning the credential in a response. Grant a credential only to a destination that you trust with it.
+
+## Clean up
+
+1. Remove the policies from the resource.
+2.  Delete the EgressPolicy resources and the Secret.
+
+    ```bash
+    kubectl delete egresspolicy node-dependencies ticket-api -n kagent
+    kubectl delete secret ticket-auth -n kagent
+    ```
+
+## Next steps
+
+<table data-column-title-hidden data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>Egress control</strong></td><td>Learn how the egress gateway authorizes each connection.</td><td><a href="../operations/substrate-runtime/egress-control.md">egress-control.md</a></td></tr><tr><td><strong>Sandboxes</strong></td><td>Create sandboxes that people, applications, and agents can run commands in.</td><td><a href="sandboxes/">sandboxes</a></td></tr></tbody></table>
+
+[Skills and MCP](skills-and-mcp/)[Sandboxes](sandboxes/)

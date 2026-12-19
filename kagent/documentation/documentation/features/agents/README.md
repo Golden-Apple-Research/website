@@ -1,0 +1,13 @@
+# Agents
+
+## Agents
+
+Configure how an agent runs and what it knows, from the harness behind it to its prompt and memory.
+
+## Agents
+
+Configure how an agent runs and what it knows, from the harness behind it to its prompt and memory.
+
+<table data-column-title-hidden data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>About agents</strong></td><td>Learn what an agent is in kagent, what it is made of, who runs its loop, how you talk to it, and …</td><td><a href="about-agents.md">about-agents.md</a></td></tr><tr><td><strong>Agent harness</strong></td><td>Configure a Harness, the resource that defines what executes an agent and what infrastructure the …</td><td><a href="agent-harness.md">agent-harness.md</a></td></tr><tr><td><strong>Declarative agents</strong></td><td>Build an agent from a system prompt, tools, skills, and plugins, and let the kagent harness run the …</td><td><a href="declarative-agents.md">declarative-agents.md</a></td></tr><tr><td><strong>Bring your own agent</strong></td><td>Run a container image of your own as a kagent agent by exposing the A2A service that the byo harness …</td><td><a href="bring-your-own-agent.md">bring-your-own-agent.md</a></td></tr><tr><td><strong>System prompts</strong></td><td>Set an agent’s system prompt inline or from a ConfigMap, and template it with values that kagent …</td><td><a href="system-prompts.md">system-prompts.md</a></td></tr><tr><td><strong>Structured output</strong></td><td>Constrain an AgentTemplate’s final answer to a JSON Schema, set inline or in a ConfigMap, and …</td><td><a href="structured-output.md">structured-output.md</a></td></tr><tr><td><strong>Context management</strong></td><td>Summarize older session events so an agent’s prompt stays bounded as a conversation grows, with two …</td><td><a href="context-management.md">context-management.md</a></td></tr><tr><td><strong>Agent memory</strong></td><td>Give agents long-term memory that persists across conversations, backed by vector similarity search.</td><td><a href="agent-memory.md">agent-memory.md</a></td></tr><tr><td><strong>Human in the loop</strong></td><td>Pause an agent before it acts, return the request to a person, and resume the turn once the person …</td><td><a href="human-in-the-loop.md">human-in-the-loop.md</a></td></tr><tr><td><strong>Session sharing</strong></td><td>Give another account access to one conversation with a share token, and bound its lifetime with a …</td><td><a href="session-sharing.md">session-sharing.md</a></td></tr></tbody></table>
+
+[MCP server](../kagent-mcp-server/)[Skills and MCP](../skills-and-mcp/)
