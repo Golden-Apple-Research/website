@@ -68,6 +68,19 @@ site:
                   draft: true
                   content:
                     directory: ./agent-gateway/documentation
+            - type: section
+              key: section-6
+              title: Kagent
+              path: kagent
+              children:
+                - type: space
+                  key: space-6
+                  title: Kagent
+                  path: documentation
+                  default: true
+                  draft: true
+                  content:
+                    directory: ./kagent/documentation
     - type: section-group
       key: section-group-2
       title: Benchmarks
