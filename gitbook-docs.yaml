@@ -117,6 +117,19 @@ site:
                   draft: true
                   content:
                     directory: ./operator
+            - type: section
+              key: section-9
+              title: CNI
+              path: cni
+              children:
+                - type: space
+                  key: space-9
+                  title: CNI
+                  path: cni
+                  default: true
+                  draft: true
+                  content:
+                    directory: ./cni
         - type: section-group
           key: section-group-6
           title: Operator
