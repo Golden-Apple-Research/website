@@ -20,6 +20,7 @@ site:
     - type: section-group
       key: section-group-1
       title: Documentation
+      icon: book-spine
       children:
         - type: section
           key: section-1
