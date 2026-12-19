@@ -27,6 +27,5 @@ site:
           title: Golden Apple Infra
           path: product-docs
           default: true
-          draft: true
           content:
             directory: ./golden-apple-infra/product-docs
