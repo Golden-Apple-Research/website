@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+	"gitbook":{
+	"type": "streamable-http",
+	"url": "https://mcp.gitbook.com/mcp",
+      "lifecycle": "lazy"
+	}
+    }
+  }
+

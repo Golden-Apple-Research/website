@@ -1,0 +1,54 @@
+{
+  "skills": {
+    "build-integration": {
+      "commit": "c8bd5df17f8bce5c6df69ef679469a838b6b2d49",
+      "computedHash": "bf67b7b66cac992c9350e07c0d7d6dd2d9366802ec8a795358c7e6ae7697f1a6",
+      "skillPath": "skills/build-integration/SKILL.md",
+      "source": "GitbookIO/gitbook-skills",
+      "sourceType": "github"
+    },
+    "configure-site": {
+      "commit": "c8bd5df17f8bce5c6df69ef679469a838b6b2d49",
+      "computedHash": "5232094bd99688046071ce692805a4142ee59bcb7275038bd2ee755a1b5448bc",
+      "skillPath": "skills/configure-site/SKILL.md",
+      "source": "GitbookIO/gitbook-skills",
+      "sourceType": "github"
+    },
+    "cr-create": {
+      "commit": "c8bd5df17f8bce5c6df69ef679469a838b6b2d49",
+      "computedHash": "04f3dd2eee3274d9b40d6874c2662be6c216cd7ff3cb867f1eb06863ce8635cb",
+      "skillPath": "skills/cr-create/SKILL.md",
+      "source": "GitbookIO/gitbook-skills",
+      "sourceType": "github"
+    },
+    "cr-review": {
+      "commit": "c8bd5df17f8bce5c6df69ef679469a838b6b2d49",
+      "computedHash": "ef06e3b25b19c3e76ac231c321ed093d3a81d6e541961794248ac91991126803",
+      "skillPath": "skills/cr-review/SKILL.md",
+      "source": "GitbookIO/gitbook-skills",
+      "sourceType": "github"
+    },
+    "document-code-change": {
+      "commit": "c8bd5df17f8bce5c6df69ef679469a838b6b2d49",
+      "computedHash": "6b4061d41b333073f33a68b6badee46fffcbe3f104eadb3dc21ac6c76d61fc1f",
+      "skillPath": "skills/document-code-change/SKILL.md",
+      "source": "GitbookIO/gitbook-skills",
+      "sourceType": "github"
+    },
+    "write-docs": {
+      "commit": "c8bd5df17f8bce5c6df69ef679469a838b6b2d49",
+      "computedHash": "d7a279d9cb822e814ef55c7cf2f111dad9ba5161048dd77491018b80b429f299",
+      "skillPath": "skills/write-docs/SKILL.md",
+      "source": "GitbookIO/gitbook-skills",
+      "sourceType": "github"
+    },
+    "write-openapi": {
+      "commit": "c8bd5df17f8bce5c6df69ef679469a838b6b2d49",
+      "computedHash": "cdd8af8420c0f535d8e998e5c42038f68e9f6d6c56736811d222b1ada1f82d23",
+      "skillPath": "skills/write-openapi/SKILL.md",
+      "source": "GitbookIO/gitbook-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
