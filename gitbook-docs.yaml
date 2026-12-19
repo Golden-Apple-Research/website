@@ -3,32 +3,6 @@ site:
   title: Golden Apple Research Documentation
   structure:
     - type: section
-      key: section-1
-      title: Golden Apple Docs
-      path: golden-apple-docs
-      description: ""
-      children:
-        - type: space
-          key: space-1
-          title: Golden Apple Docs
-          path: documentation
-          default: true
-          content:
-            directory: ./golden-apple-docs/documentation
-    - type: section
-      key: section-2
-      title: Golden Apple Infra
-      path: golden-apple-infra
-      description: ""
-      children:
-        - type: space
-          key: space-2
-          title: Golden Apple Infra
-          path: product-docs
-          default: true
-          content:
-            directory: ./golden-apple-infra/product-docs
-    - type: section
       key: section-3
       title: Home
       path: home
@@ -46,4 +20,30 @@ site:
       key: section-group-1
       title: docs
       draft: true
-      children: []
+      children:
+        - type: section
+          key: section-1
+          title: Golden Apple Docs
+          path: golden-apple-docs
+          description: ""
+          children:
+            - type: space
+              key: space-1
+              title: Golden Apple Docs
+              path: documentation
+              default: true
+              content:
+                directory: ./golden-apple-docs/documentation
+        - type: section
+          key: section-2
+          title: Golden Apple Infra
+          path: golden-apple-infra
+          description: ""
+          children:
+            - type: space
+              key: space-2
+              title: Golden Apple Infra
+              path: product-docs
+              default: true
+              content:
+                directory: ./golden-apple-infra/product-docs
