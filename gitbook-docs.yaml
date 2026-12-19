@@ -53,7 +53,21 @@ site:
           key: section-group-3
           title: Sandboxing
           icon: codepen
-          children: []
+          children:
+            - type: section
+              key: section-5
+              title: Agent Gateway
+              path: agent-gateway
+              icon: user-circle-minus
+              children:
+                - type: space
+                  key: space-5
+                  title: Agent Gateway
+                  path: documentation
+                  default: true
+                  draft: true
+                  content:
+                    directory: ./agent-gateway/documentation
     - type: section-group
       key: section-group-2
       title: Benchmarks
