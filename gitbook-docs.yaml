@@ -183,7 +183,6 @@ site:
                   title: Unsloth Basics
                   path: documentation
                   default: true
-                  draft: true
                   content:
                     directory: ./unsloth-basics/documentation
     - type: section-group
