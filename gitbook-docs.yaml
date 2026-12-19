@@ -99,6 +99,11 @@ site:
                   draft: true
                   content:
                     directory: ./pi/documentation
+        - type: section-group
+          key: section-group-5
+          title: Kubernetes
+          draft: true
+          children: []
     - type: section-group
       key: section-group-2
       title: Benchmarks
