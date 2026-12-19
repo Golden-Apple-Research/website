@@ -1,0 +1,7 @@
+# Build on OpenCode
+
+OpenCode is used by millions every day. Build on top of it to create your own applications, integrations, and agent experiences without starting from scratch.
+
+We also offer Effect APIs for [plugins](../effect/effect-plugins/), [clients](../effect/effect-client.md), [embedded apps](../effect/effect-sdk.md), and [model calls](../effect/effect-ai.md).
+
+<table data-column-title-hidden data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>Extend OpenCode</strong></td><td>Build plugins that add tools, integrations, commands, agents, and custom behavior while keeping the rest of OpenCode intact.</td><td><a href="../plugins/building-plugins/">building-plugins</a></td></tr><tr><td><strong>Run it as a server</strong></td><td>Connect to OpenCode with the same client used by the TUI and desktop app, then build any interface, workflow, or agent experience around it.</td><td><a href="../client/javascript/">javascript</a></td></tr><tr><td><strong>Embed it</strong></td><td>Embed OpenCode directly into your application and build a completely custom agent, interface, or developer product around it.</td><td><a href="../sdk/sdk-overview/">sdk-overview</a></td></tr><tr><td><strong>Call models directly</strong></td><td>Call text, image, speech, and video models from 38 providers through one API, in TypeScript or Rust, without running OpenCode.</td><td><a href="../ai/ai-overview/">ai-overview</a></td></tr></tbody></table>

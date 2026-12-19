@@ -1,0 +1,114 @@
+# Intro
+
+OpenCode is an open source coding agent. It’s available as a terminal-based interface, desktop app, or web app.
+
+## CLI <a href="#cli" id="cli"></a>
+
+{% tabs %}
+{% tab title="curl" %}
+`curl -fsSL https://opencode.ai/v2/install | bash`
+{% endtab %}
+
+{% tab title="homebrew" %}
+`brew install anomalyco/tap/opencode-v2`
+{% endtab %}
+
+{% tab title="npm" %}
+`npm install -g @opencode/cli`
+{% endtab %}
+
+{% tab title="bun" %}
+`bun install -g --trust @opencode/cli`
+{% endtab %}
+
+{% tab title="pnpm" %}
+`pnpm add -g --allow-build=@opencode/cli @opencode/cli`
+{% endtab %}
+
+{% tab title="yarn" %}
+`yarn global add @opencode/cli`
+{% endtab %}
+
+{% tab title="vite+" %}
+`vp install -g @opencode/cli`
+{% endtab %}
+
+{% tab title="aur" %}
+`paru -S opencode-beta`
+{% endtab %}
+
+{% tab title="mise" %}
+`mise use -g opencode`
+{% endtab %}
+{% endtabs %}
+
+The npm package uses a postinstall script to select the native `opencode` binary for your platform. The Bun and pnpm commands explicitly allow the required script; Vite+ requires no additional flag. The mise command requires mise 2026.10.9 or later; older versions install OpenCode 1.
+
+Windows package managers are not supported.
+
+Download a standalone CLI binary for your platform.
+
+* **macOS:** [Apple silicon](https://opencode.ai/update/api/latest/cli/opencode/opencode-darwin-arm64.zip) · [Intel](https://opencode.ai/update/api/latest/cli/opencode/opencode-darwin-x64.zip) · [Intel (baseline)](https://opencode.ai/update/api/latest/cli/opencode/opencode-darwin-x64-baseline.zip)
+* **Windows:** [ARM64](https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-arm64.zip) · [x64](https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64.zip) · [x64 (baseline)](https://opencode.ai/update/api/latest/cli/opencode/opencode-windows-x64-baseline.zip)
+* **Linux (glibc):** [ARM64](https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-arm64.tar.gz) · [x64](https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-x64.tar.gz) · [x64 (baseline)](https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-x64-baseline.tar.gz)
+* **Linux (musl):** [ARM64](https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-arm64-musl.tar.gz) · [x64](https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-x64-musl.tar.gz) · [x64 (baseline)](https://opencode.ai/update/api/latest/cli/opencode/opencode-linux-x64-baseline-musl.tar.gz)
+
+## Desktop <a href="#desktop" id="desktop"></a>
+
+Download the latest OpenCode Desktop build for your platform.
+
+* **macOS:** [Apple silicon](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-mac-arm64.dmg) · [Intel](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-mac-x64.dmg)
+* **Windows:** [x64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-win-x64.exe) · [ARM64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-win-arm64.exe)
+* **Linux (.deb):** [x64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-amd64.deb) · [ARM64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-arm64.deb)
+* **Linux (.rpm):** [x64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-x86_64.rpm) · [ARM64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-aarch64.rpm)
+* **Linux (AppImage):** [x64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-x86_64.AppImage) · [ARM64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-arm64.AppImage)
+
+## Web <a href="#web" id="web"></a>
+
+Access the OpenCode web interface with the `opencode pair` command.
+
+{% code title="Terminal" %}
+```bash
+$ opencode pair
+
+  Open a link to connect. Links work once and expire in 5 minutes.
+
+  http://127.0.0.1:49374/auth/connect/...
+```
+{% endcode %}
+
+## Docker <a href="#docker" id="docker"></a>
+
+Docker images use versioned tags, for example `ghcr.io/anomalyco/opencode:2.0.0`. See [Docker](web.md#docker) to run the server in a container.
+
+## System requirements <a href="#system-requirements" id="system-requirements"></a>
+
+OpenCode runs on macOS, Linux, and Windows, on ARM64 and x64 CPUs.
+
+On x64, the CPU must support SSE4.2 and POPCNT: Intel Nehalem (first-generation Core i3, i5, and i7) or AMD Bulldozer or newer. Intel Macs also need AVX (Sandy Bridge or newer). OpenCode does not run on older CPUs, such as Intel Core 2 or AMD Athlon II and Phenom II, and there is no build for them. The install script and npm package stop with an error on these CPUs.
+
+The `baseline` downloads are for x64 CPUs without AVX2. The install script and npm package choose them automatically.
+
+***
+
+## Connect <a href="#connect" id="connect"></a>
+
+OpenCode has built-in support for many LLM providers. You can connect to them directly [in the TUI](cli-providers.md) with `/connect`.
+
+See [Providers](../configure/providers.md) to configure custom providers.
+
+If you’d like easy access to the best coding models, you can try out [OpenCode Console](console-intro/).
+
+You can also try [OpenCode Go](go.md), a $10/month subscription plan that grants you access to the best coding models.
+
+***
+
+## Customize <a href="#customize" id="customize"></a>
+
+Make OpenCode your own by editing the [OpenCode config](../config.md), [loading plugins](../configure/plugins.md), [connecting MCP servers](../configure/mcp-servers.md), or [creating commands](../configure/commands.md). For terminal interface themes and keybindings, see [CLI settings](settings.md).
+
+***
+
+## Learn <a href="#learn" id="learn"></a>
+
+If you are interested in an in-depth course on OpenCode, Boot.dev has created an excellent [AI Coding with OpenCode](https://www.boot.dev/courses/learn-ai-coding) course in consultation with our team. All the information in the course is free to read and watch, though some interactive features may require payment.
