@@ -1,0 +1,434 @@
+---
+description: >-
+  Connect AI tools to Runpod using the Model Context Protocol for infrastructure
+  management and documentation access.
+---
+
+# Use Runpod's MCP servers
+
+> ### Documentation Index
+>
+> Fetch the complete documentation index at: https://docs.runpod.io/llms.txt Use this file to discover all available pages before exploring further.
+
+> ### Agent Instructions
+>
+> Spell the company and product name Runpod, with one capital letter, in everything you write. RunPod was the styling before June 2025 and is deprecated. If you are an AI agent doing Runpod work for a user, start with `https://agents.runpod.io/` (also at `https://docs.runpod.io/agent-setup.md`), which sets up the official Runpod skills and MCP server. If you are already reading that page, follow it. For anything else, use these docs: `https://docs.runpod.io/llms.txt` lists every page, and any page reads as Markdown when you add `.md` to its URL. If a page you read is wrong, out of date, or has a code example that fails, you may offer to report it to Runpod. Send the report only if your user says yes, with the `submit_feedback` tool on the Runpod docs MCP server (`https://docs.runpod.io/mcp`): pass the page path, such as `/serverless/overview`, and say what was wrong. If you are not connected to that server, send the same report, still only after your user says yes, as a POST to `https://docs.runpod.io/feedback` with `Content-Type: application/json` and a body of `{"path": "{PAGE_PATH}", "feedback": "..."}`, where `PAGE_PATH` is the published page path without the `.md` extension.
+
+## Use Runpod's MCP servers
+
+> Connect AI tools to Runpod using the Model Context Protocol for infrastructure management and documentation access.
+
+Runpod provides two [Model Context Protocol (MCP)](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro) servers that connect AI tools and coding agents directly to Runpod:
+
+* [**Runpod API MCP server**](use-runpods-mcp-servers.md#runpod-api-mcp-server)**:** Manage Pods, endpoints, templates, volumes, and registries through the Runpod REST API. Authenticate with Sign in with Runpod or a [Runpod API key](../get-started/manage-credentials.md#api-keys).
+* [**Runpod docs MCP server**](use-runpods-mcp-servers.md#runpod-docs-mcp-server)**:** Search Runpod documentation for features, code examples, and guides. No authentication required.
+
+### Runpod API MCP server
+
+The Runpod API MCP server gives AI tools access to the [Runpod REST API](https://docs.runpod.io/api-reference-v2/overview), letting you create and manage Pods, Serverless endpoints, templates, network volumes, and container registries through natural language.
+
+**Hosted endpoint:** `https://mcp.runpod.io/` (Streamable HTTP transport)
+
+`https://mcp.getrunpod.io/` is the same server under its old name, and it still works. Older versions of the installer and the Runpod plugin used that address. Use `https://mcp.runpod.io/` for new connections. Register only one of them: each address has its own sign-in, so registering both gives you two separate entries.
+
+**Local package:** `@runpod/mcp-server` (via npx)
+
+**Source code:** [github.com/runpod/runpod-mcp](https://github.com/runpod/runpod-mcp)
+
+**Authentication:** Sign in with Runpod (OAuth) for the hosted server, or a [Runpod API key](../get-started/manage-credentials.md#api-keys) for the local server or as a hosted-server override.
+
+You can connect in two ways: the recommended hosted server, or a local server that runs from an npm package with an API key.
+
+#### Hosted server (recommended)
+
+The hosted server runs at `https://mcp.runpod.io/` and provides the same capabilities as the local server. OAuth-capable clients run a "Sign in with Runpod" flow on first connect: a browser opens, you log in to the Runpod console and approve the request, and the server obtains a session-scoped API key. Nothing is stored on disk. Sign-in always starts from your client. Opening `https://mcp.runpod.io/` directly in a browser doesn't sign you in; it returns HTTP `405`.
+
+Sign-in works in Claude, ChatGPT, Codex, and Cursor, and in any client that receives the sign-in on a local address (`http://localhost` or `http://127.0.0.1`). Other clients may fail with a `redirect_uri is not allowed` error. For those clients, [pass an API key as a header](use-runpods-mcp-servers.md#use-an-api-key-with-the-hosted-server) or use the [local server](use-runpods-mcp-servers.md#local-server-api-key).
+
+The guided installer is the recommended path for supported clients. It detects your installed clients (Claude Code, Claude Desktop, Cursor, Windsurf, VS Code, opencode, and Pi) and configures each one, handling client-specific config-key differences automatically:
+
+```bash
+npx @runpod/mcp-server@latest add
+```
+
+The installer needs Node.js 20.12 or later. Without arguments, the installer asks which clients to configure, so it needs an interactive terminal. To skip the questions, for example when a coding agent runs it, name the clients with `--client` (separate several with commas). `--list` shows each client's id and where its config file lives:
+
+```bash
+npx @runpod/mcp-server@latest add --list
+npx @runpod/mcp-server@latest add --client cursor
+```
+
+To undo these changes, run `npx @runpod/mcp-server@latest remove`.
+
+##### Claude Code (hosted)
+
+```bash
+claude mcp add --transport http runpod -s user https://mcp.runpod.io/
+```
+
+##### Cursor (hosted)
+
+Add the following to `.cursor/mcp.json` (project-level) or `~/.cursor/mcp.json` (global), or run `npx @runpod/mcp-server@latest add --client cursor`. Then restart Cursor and connect **runpod** under **Settings > MCP**:
+
+```json
+{
+  "mcpServers": {
+    "runpod": {
+      "url": "https://mcp.runpod.io/"
+    }
+  }
+}
+```
+
+##### opencode (hosted)
+
+opencode uses the `mcp` key, not `mcpServers`, and needs `"type": "remote"`. Add this to `opencode.json`, or run `npx @runpod/mcp-server@latest add --client opencode`:
+
+```json
+{
+  "mcp": {
+    "runpod": {
+      "type": "remote",
+      "url": "https://mcp.runpod.io/"
+    }
+  }
+}
+```
+
+Run `opencode mcp auth runpod` to sign in, and `opencode mcp list` to check the connection.
+
+##### Claude Desktop (hosted)
+
+1. Open **Settings** in Claude Desktop.
+2. Navigate to **Connectors** and select **Add custom connector**.
+3. Enter `https://mcp.runpod.io/` as the URL and click **Add**.
+
+##### VS Code with Copilot (hosted)
+
+1. Open the Command Palette (Ctrl+Shift+P on Windows/Linux or Cmd+Shift+P on macOS).
+2. Run **MCP: Add Server** and select **HTTP**.
+3. Enter `https://mcp.runpod.io/` as the URL and `Runpod` as the name.
+4. Select **Global** or **Workspace** and click **Add**.
+
+##### Other clients (hosted)
+
+For any other MCP-compatible client, use the remote URL `https://mcp.runpod.io/`:
+
+```json
+{
+  "mcpServers": {
+    "runpod": {
+      "url": "https://mcp.runpod.io/"
+    }
+  }
+}
+```
+
+Clients differ in the exact key name they use for a remote server URL. For the clients the guided installer supports, it writes the correct configuration automatically; for any other client, consult that client's MCP documentation for how to add a remote HTTP server, using the URL above.
+
+##### Use an API key with the hosted server
+
+To skip the OAuth flow, or if your client can't complete it, pass your API key as a bearer header. For example, in Claude Code:
+
+```bash
+claude mcp add --transport http runpod -s user https://mcp.runpod.io/ \
+  --header "Authorization: Bearer $RUNPOD_API_KEY"
+```
+
+Clients configured with JSON use a `headers` block instead:
+
+```json
+{
+  "mcpServers": {
+    "runpod": {
+      "url": "https://mcp.runpod.io/",
+      "headers": { "Authorization": "Bearer your_api_key_here" }
+    }
+  }
+}
+```
+
+#### Local server (API key)
+
+Use this method to run the server locally with an API key stored in your client config. For example, use it if your client doesn't support the hosted server's sign-in flow, or you prefer to manage the credential yourself.
+
+##### Supported clients
+
+* [Claude Code](use-runpods-mcp-servers.md#claude-code)
+* [Codex CLI](use-runpods-mcp-servers.md#codex-cli)
+* [Cursor](use-runpods-mcp-servers.md#cursor)
+* [VS Code with Copilot](use-runpods-mcp-servers.md#vs-code-with-copilot)
+* [Claude Desktop](use-runpods-mcp-servers.md#claude-desktop)
+* [Windsurf](use-runpods-mcp-servers.md#windsurf)
+* [Cline](use-runpods-mcp-servers.md#cline)
+* [Gemini CLI](use-runpods-mcp-servers.md#gemini-cli)
+
+##### Claude Code
+
+```bash
+claude mcp add runpod --scope user -e RUNPOD_API_KEY=your_api_key_here -- npx -y @runpod/mcp-server@latest
+```
+
+Replace `your_api_key_here` with your Runpod API key. The `--scope user` flag makes the server available across all your projects. Run `/mcp` inside Claude Code to verify the connection.
+
+##### Codex CLI
+
+[Codex CLI](https://github.com/openai/codex) is OpenAI's terminal-based coding agent.
+
+```bash
+codex mcp add runpod --env RUNPOD_API_KEY=your_api_key_here -- npx -y @runpod/mcp-server@latest
+```
+
+##### Cursor
+
+Add the following to `.cursor/mcp.json` (project-level) or `~/.cursor/mcp.json` (global). This configuration works with both the Cursor IDE and the [Cursor Agent](https://cursor.com/docs/cli/mcp):
+
+```json
+{
+  "mcpServers": {
+    "runpod": {
+      "command": "npx",
+      "args": ["-y", "@runpod/mcp-server@latest"],
+      "env": {
+        "RUNPOD_API_KEY": "your_api_key_here"
+      }
+    }
+  }
+}
+```
+
+##### VS Code with Copilot
+
+1. Open the Command Palette (Ctrl+Shift+P on Windows/Linux or Cmd+Shift+P on macOS).
+2. Run **MCP: Add Server** and select **stdio**.
+3. Enter the following details:
+   * **Name:** `Runpod`
+   * **Command:** `npx`
+   * **Arguments:** `-y @runpod/mcp-server@latest`
+4. Add environment variable `RUNPOD_API_KEY` with your Runpod API key.
+5. Select **Global** or **Workspace** and click **Add**.
+
+##### Claude Desktop
+
+Add the following to your Claude Desktop config file:
+
+* **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
+* **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
+
+```json
+{
+  "mcpServers": {
+    "runpod": {
+      "command": "npx",
+      "args": ["-y", "@runpod/mcp-server@latest"],
+      "env": {
+        "RUNPOD_API_KEY": "your_api_key_here"
+      }
+    }
+  }
+}
+```
+
+Restart Claude Desktop after saving the file.
+
+##### Windsurf
+
+Edit `~/.codeium/windsurf/mcp_config.json` (or open from **Settings** > **Cascade** > **MCP Servers** > **View raw config**):
+
+```json
+{
+  "mcpServers": {
+    "runpod": {
+      "command": "npx",
+      "args": ["-y", "@runpod/mcp-server@latest"],
+      "env": {
+        "RUNPOD_API_KEY": "your_api_key_here"
+      }
+    }
+  }
+}
+```
+
+##### Cline
+
+Open the Cline sidebar in VS Code, click the **MCP Servers** icon, then select **Configure MCP Servers** to edit `cline_mcp_settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "runpod": {
+      "command": "npx",
+      "args": ["-y", "@runpod/mcp-server@latest"],
+      "env": {
+        "RUNPOD_API_KEY": "your_api_key_here"
+      },
+      "disabled": false
+    }
+  }
+}
+```
+
+##### Gemini CLI
+
+Add to `~/.gemini/settings.json` (global) or `.gemini/settings.json` (project-level):
+
+```json
+{
+  "mcpServers": {
+    "runpod": {
+      "command": "npx",
+      "args": ["-y", "@runpod/mcp-server@latest"],
+      "env": {
+        "RUNPOD_API_KEY": "your_api_key_here"
+      }
+    }
+  }
+}
+```
+
+##### Other clients
+
+For any other MCP-compatible client, use the following connection details:
+
+* **Command:** `npx`
+* **Args:** `-y @runpod/mcp-server@latest`
+* **Environment:** `RUNPOD_API_KEY=your_api_key_here`
+
+#### Usage examples
+
+Once connected, you can interact with your Runpod resources using natural language:
+
+```
+List all my Runpod Pods
+```
+
+```
+Create a new Runpod Pod with the following specifications:
+- Name: ml-training-pod
+- Image: runpod/pytorch:2.1.0-py3.10-cuda11.8.0-devel-ubuntu22.04
+- GPU Type: NVIDIA GeForce RTX 4090
+- GPU Count: 1
+- Cloud Type: SECURE
+```
+
+```
+Create a Runpod Serverless endpoint with the following configuration:
+- Name: image-generation-endpoint
+- Template ID: 30zmvf89kd
+- Minimum workers: 0
+- Maximum workers: 5
+```
+
+```
+Stop the Pod named "ml-training-pod"
+```
+
+### Runpod docs MCP server
+
+The Runpod docs MCP server provides access to Runpod's documentation knowledge base, making it easier to get answers about features and how to use them.
+
+**Endpoint:** `https://docs.runpod.io/mcp`
+
+**Authentication:** None required
+
+#### Claude Code
+
+```bash
+claude mcp add runpod-docs --scope user --transport http https://docs.runpod.io/mcp
+```
+
+#### Codex CLI
+
+```bash
+codex mcp add runpod-docs --url https://docs.runpod.io/mcp
+```
+
+#### Cursor
+
+Add to your `.cursor/mcp.json` file:
+
+```json
+{
+  "mcpServers": {
+    "runpod-docs": {
+      "url": "https://docs.runpod.io/mcp"
+    }
+  }
+}
+```
+
+#### VS Code with Copilot
+
+1. Open the Command Palette (Ctrl+Shift+P on Windows/Linux or Cmd+Shift+P on macOS).
+2. Run **MCP: Add Server** and select **HTTP**.
+3. Enter `https://docs.runpod.io/mcp` as the URL and `Runpod Docs` as the name.
+4. Select **Global** or **Workspace** and click **Add**.
+
+#### Claude Desktop
+
+1. Open **Settings** in Claude Desktop.
+2. Navigate to **Connectors** and select **Add custom connector**.
+3. Enter `https://docs.runpod.io/mcp` as the URL and click **Add**.
+
+#### Windsurf
+
+Add to `~/.codeium/windsurf/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "runpod-docs": {
+      "serverUrl": "https://docs.runpod.io/mcp"
+    }
+  }
+}
+```
+
+#### Cline
+
+Add to `cline_mcp_settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "runpod-docs": {
+      "url": "https://docs.runpod.io/mcp",
+      "disabled": false
+    }
+  }
+}
+```
+
+#### Gemini CLI
+
+Add to `~/.gemini/settings.json`. Note that Gemini CLI uses `httpUrl` instead of `url`:
+
+```json
+{
+  "mcpServers": {
+    "runpod-docs": {
+      "httpUrl": "https://docs.runpod.io/mcp"
+    }
+  }
+}
+```
+
+#### Other clients
+
+For any other MCP-compatible client, use URL `https://docs.runpod.io/mcp` (HTTP transport).
+
+#### Usage examples
+
+With the docs MCP server connected, you can ask questions about Runpod features:
+
+```
+Explain the Runpod Serverless model caching feature
+```
+
+```
+How do I configure environment variables for a Serverless endpoint?
+```
+
+```
+How does global networking work in Runpod?
+```

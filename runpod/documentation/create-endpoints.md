@@ -1,0 +1,400 @@
+---
+description: >-
+  Learn how to create and configure hardware and scaling behavior with the Flash
+  Endpoint class. Review configuration and usage details for Runpod Flash.
+---
+
+# Create endpoints
+
+{% hint style="warning" %}
+Flash is now part of the [Runpod SDK](https://docs.runpod.io/sdk/overview). This page documents the standalone `runpod-flash` package, which stops getting fixes and updates after its [deprecation date](overview.md). For new projects, use the [Runpod SDK](https://docs.runpod.io/sdk/overview). To see how Flash commands and imports map to the SDK, see [Migrating from Flash](https://docs.runpod.io/sdk/migrate-from-flash).
+{% endhint %}
+
+In Flash, endpoints are the bridge between your local Python functions and Runpod’s cloud infrastructure. When you decorate a function with `@Endpoint`, you’re marking it to run remotely on Runpod instead of your local machine:
+
+```
+from runpod_flash import Endpoint, GpuType
+
+@Endpoint(
+    name="my-inference",
+    gpu=GpuType.NVIDIA_GEFORCE_RTX_4090,
+    dependencies=["torch"]
+)
+def run_model(data):
+    import torch
+    # This code runs on a Runpod GPU, not locally
+    return {"result": "processed"}
+```
+
+When you call `run_model(data)`, Flash provisions a GPU on Runpod (or reuses an existing one), sends your function code and input to the worker, executes it, and returns the result to your local environment. Each unique endpoint `name` creates one Serverless endpoint on Runpod with its own URL, scaling configuration, and hardware allocation. The endpoint manages workers that scale up and down based on demand.
+
+## Endpoint types <a href="#endpoint-types" id="endpoint-types"></a>
+
+The `Endpoint` class supports four distinct patterns.
+
+### Queue-based endpoints <a href="#queue-based-endpoints" id="queue-based-endpoints"></a>
+
+Use `@Endpoint(...)` as a decorator for batch processing and async workloads. Each function gets its own endpoint with dedicated workers.
+
+```
+from runpod_flash import Endpoint, GpuType
+
+@Endpoint(
+    name="image-processor",
+    gpu=GpuType.NVIDIA_GEFORCE_RTX_4090,
+    workers=(0, 5),
+    dependencies=["torch", "pillow"]
+)
+async def process_image(image_data: dict) -> dict:
+    import torch
+    from PIL import Image
+    # Process image on GPU
+    return {"processed": True}
+```
+
+Queue-based endpoints are ideal for:
+
+* Batch processing jobs
+* Long-running computations
+* Workloads that don’t need immediate responses
+
+### Load-balanced endpoints <a href="#load-balanced-endpoints" id="load-balanced-endpoints"></a>
+
+Use `Endpoint(...)` as an instance with route decorators for HTTP APIs. Multiple routes share the same workers.
+
+```
+from runpod_flash import Endpoint, GpuType
+
+api = Endpoint(
+    name="inference-api",
+    gpu=GpuType.NVIDIA_GEFORCE_RTX_4090,
+    workers=(1, 5),
+    dependencies=["torch"]
+)
+
+@api.post("/predict")
+async def predict(data: dict) -> dict:
+    import torch  # Import inside the function body
+    # Run inference
+    return {"prediction": "result"}
+
+@api.get("/health")
+async def health():
+    return {"status": "ok"}
+```
+
+Load-balanced endpoints are ideal for:
+
+* REST APIs with multiple routes
+* Low-latency request/response patterns
+* Services requiring custom HTTP methods
+
+### Custom Docker images <a href="#custom-docker-images" id="custom-docker-images"></a>
+
+Deploy pre-built Docker images (like vLLM or your own workers) and interact with them as a client:
+
+```
+from runpod_flash import Endpoint, GpuType
+
+vllm = Endpoint(
+    name="vllm-server",
+    image="vllm/vllm-openai:latest",
+    gpu=GpuType.NVIDIA_A100_80GB_PCIe
+)
+
+# Make HTTP calls to the deployed image
+result = await vllm.post("/v1/completions", {"prompt": "Hello"})
+models = await vllm.get("/v1/models")
+```
+
+See [Custom Docker images](use-custom-containers-with-flash.md) for complete documentation, including available images and configuration options.
+
+### Existing endpoints <a href="#existing-endpoints" id="existing-endpoints"></a>
+
+Connect to an already-deployed Runpod endpoint by ID:
+
+```
+from runpod_flash import Endpoint
+
+ep = Endpoint(id="abc123")
+
+# Queue-based calls
+job = await ep.run({"prompt": "hello"})
+await job.wait()
+print(job.output)
+
+# Or load-balanced calls
+result = await ep.post("/v1/completions", {"prompt": "hello"})
+```
+
+## GPU vs CPU <a href="#gpu-vs-cpu" id="gpu-vs-cpu"></a>
+
+Specify `gpu=` for GPU endpoints or `cpu=` for CPU endpoints. They are mutually exclusive.
+
+### GPU endpoints <a href="#gpu-endpoints" id="gpu-endpoints"></a>
+
+```
+from runpod_flash import Endpoint, GpuType, GpuGroup
+
+# Use a specific GPU type
+@Endpoint(name="ml-inference", gpu=GpuType.NVIDIA_A100_80GB_PCIe)
+async def infer(data: dict) -> dict: ...
+
+# Use another specific GPU type
+@Endpoint(name="rtx-worker", gpu=GpuType.NVIDIA_GEFORCE_RTX_4090)
+async def render(data: dict) -> dict: ...
+
+# Use multiple GPU types for better availability (requests any card in the set)
+@Endpoint(name="flexible", gpu=[GpuType.NVIDIA_GEFORCE_RTX_4090, GpuType.NVIDIA_RTX_A5000])
+async def process(data: dict) -> dict: ...
+```
+
+A single `GpuType` requests that exact card; exact-card placement is only guaranteed with a single `GpuType`. A list requests any card in the set and is treated at the pool/VRAM-tier level, so a worker may run on a different card with equivalent VRAM rather than one of the models you listed. See [GPU selection behavior](gpu-types-1.md#gpu-selection-behavior) for details. If neither `gpu=` nor `cpu=` is specified, GPU defaults to `GpuGroup.ANY`.
+
+### CPU endpoints <a href="#cpu-endpoints" id="cpu-endpoints"></a>
+
+```
+from runpod_flash import Endpoint, CpuInstanceType
+
+# Use string shorthand
+@Endpoint(name="data-processor", cpu="cpu5c-4-8")
+async def process(data: dict) -> dict: ...
+
+# Or use the enum
+@Endpoint(name="data-processor", cpu=CpuInstanceType.CPU5C_4_8)
+async def process(data: dict) -> dict: ...
+```
+
+See [GPU types](gpu-types-1.md) and [CPU types](cpu-types-1.md) for available options.
+
+## Worker scaling <a href="#worker-scaling" id="worker-scaling"></a>
+
+Control how many workers run for your endpoint with the `workers` parameter:
+
+```
+# Just a max: scales from 0 to 5
+@Endpoint(name="elastic", gpu=GpuGroup.ANY, workers=5)
+
+# Min and max tuple: always keep 2 warm, scale up to 10
+@Endpoint(name="always-on", gpu=GpuGroup.ANY, workers=(2, 10))
+
+# Default is (0, 1) if not specified
+@Endpoint(name="default", gpu=GpuGroup.ANY)
+```
+
+Setting `workers=(1, N)` keeps at least one worker warm, avoiding cold starts.
+
+## Dependency management <a href="#dependency-management" id="dependency-management"></a>
+
+Specify Python packages in the `dependencies` parameter. Flash installs these on the remote worker before executing your function.
+
+```
+@Endpoint(
+    name="text-gen",
+    gpu=GpuType.NVIDIA_A100_80GB_PCIe,
+    dependencies=["transformers==4.36.0", "torch", "pillow"]
+)
+def generate_text(prompt):
+    from transformers import pipeline
+    import torch
+    # Your code here
+```
+
+### Version pinning <a href="#version-pinning" id="version-pinning"></a>
+
+Use standard pip syntax for version constraints:
+
+```
+dependencies=["transformers==4.36.0", "torch>=2.0.0", "numpy<2.0"]
+```
+
+### Import packages inside the function body <a href="#import-packages-inside-the-function-body" id="import-packages-inside-the-function-body"></a>
+
+You must import pip/installed packages **inside the decorated function body**, not at the top of your file. This ensures imports happen on the remote worker. This rule applies to installed packages only; local project modules can be imported at the top of the file because Flash ships their source (see [Import local modules](create-endpoints.md#import-local-modules)). **Correct:** imports inside the function.
+
+```
+@Endpoint(name="compute", gpu=GpuGroup.ANY, dependencies=["numpy"])
+def compute(data):
+    import numpy as np  # Import here
+    return np.sum(data)
+```
+
+**Incorrect:** imports at top of file won’t work.
+
+```
+import numpy as np  # This import happens locally, not on the worker
+
+@Endpoint(name="compute", gpu=GpuGroup.ANY, dependencies=["numpy"])
+def compute(data):
+    return np.sum(data)  # numpy not available on the remote worker
+```
+
+### System dependencies <a href="#system-dependencies" id="system-dependencies"></a>
+
+Use `system_dependencies` to install system-level packages (via apt):
+
+```
+@Endpoint(
+    name="video-processor",
+    gpu=GpuGroup.ANY,
+    dependencies=["opencv-python"],
+    system_dependencies=["libgl1-mesa-glx", "libglib2.0-0"]
+)
+async def process_video(video_data):
+    import cv2
+    # OpenCV processing
+    return {"processed": True}
+```
+
+## Import local modules <a href="#import-local-modules" id="import-local-modules"></a>
+
+Your endpoint can import local (non-pip) Python modules that live alongside it in your project, such as a sibling `utils.py` file or a `helpers/` package. Flash detects these imports, follows them transitively, and ships the module source to the worker for you, so an import like `import utils` or `from helpers import load` works remotely with no extra configuration. Flash resolves local imports whether they appear at the top of the file or inside the function body, and it supports absolute imports (`import utils`), relative imports (`from . import helpers`), and dynamic imports with a literal name (`importlib.import_module("plugin")`). It also pulls in the `__init__.py` files for any packages you import. Flash can’t resolve dynamic imports whose module name is computed at runtime, so it emits a warning, and you’re responsible for making those modules available on the worker. Flash bundles only local project files. Standard library modules are already present in the worker image, and pip packages must still be declared through the `dependencies` parameter. This applies transitively: if a bundled local module imports a pip package at its top level, that package must still be declared in the `dependencies` of any endpoint that uses the module. On `flash build` and `flash deploy`, local modules are bundled when they pass the ignore filter, and importing a local module that an ignore rule excludes (or one Flash can’t resolve) fails the build. See [Local modules and the ignore filter](cli/build.md#local-modules-and-the-ignore-filter) for details.
+
+### Live execution size limit <a href="#live-execution-size-limit" id="live-execution-size-limit"></a>
+
+When you run an endpoint live (calling an `@Endpoint` function directly, or during `flash dev`), Flash ships the resolved module source inline with the request. The combined source is capped at 8 MiB. If your local dependencies exceed this limit, deploy the app with `flash deploy` instead, which bundles local modules into the build artifact rather than the request payload. See [Local module payload too large](troubleshooting.md#local-module-payload-too-large) for the corresponding error.
+
+### Local modules in a parent directory <a href="#local-modules-in-a-parent-directory" id="local-modules-in-a-parent-directory"></a>
+
+On the live execution path, Flash treats a module imported by absolute name from a parent directory as external and doesn’t ship it, which causes a `ModuleNotFoundError` on the worker. For example, this happens with `import shared` when `shared.py` sits above your endpoint file. To avoid it, place your endpoint at or above its local dependencies, or use `flash deploy`, which resolves imports against the whole project directory.
+
+## Parallel execution <a href="#parallel-execution" id="parallel-execution"></a>
+
+Endpoint functions are async. Use Python’s `asyncio` to run multiple operations concurrently:
+
+```
+import asyncio
+
+async def main():
+    # Run three functions in parallel
+    results = await asyncio.gather(
+        process_item(item1),
+        process_item(item2),
+        process_item(item3)
+    )
+    return results
+```
+
+This is useful for:
+
+* Batch processing multiple inputs
+* Running different models on the same data
+* Parallelizing independent pipeline stages
+
+## Environment variables <a href="#environment-variables" id="environment-variables"></a>
+
+Pass environment variables using the `env` parameter:
+
+```
+@Endpoint(
+    name="api-worker",
+    gpu=GpuGroup.ANY,
+    env={
+        "HF_TOKEN": "your_huggingface_token",
+        "MODEL_ID": "gpt2"
+    }
+)
+async def load_model():
+    import os
+    from transformers import AutoModel
+
+    hf_token = os.getenv("HF_TOKEN")
+    model_id = os.getenv("MODEL_ID")
+
+    model = AutoModel.from_pretrained(model_id, token=hf_token)
+    return {"model_loaded": model_id}
+```
+
+{% hint style="info" %}
+Environment variables are excluded from configuration hashing. Changing environment values won’t trigger endpoint recreation, making it easy to rotate API keys.
+{% endhint %}
+
+## Persistent storage <a href="#persistent-storage" id="persistent-storage"></a>
+
+Attach a network volume for persistent storage across workers. Each volume is tied to a specific datacenter. Flash uses the volume `name` to find an existing volume or create a new one:
+
+```
+from runpod_flash import Endpoint, GpuGroup, DataCenter, NetworkVolume
+
+vol = NetworkVolume(name="model-cache", size=100, datacenter=DataCenter.US_GA_2)
+
+@Endpoint(
+    name="model-server",
+    gpu=GpuGroup.ANY,
+    datacenter=DataCenter.US_GA_2,
+    volume=vol
+)
+async def serve(data: dict) -> dict:
+    # Access files at /runpod-volume/
+    ...
+```
+
+For multi-datacenter deployments, pass a list of volumes (one per datacenter):
+
+```
+from runpod_flash import Endpoint, GpuGroup, DataCenter, NetworkVolume
+
+volumes = [
+    NetworkVolume(name="models-us", size=100, datacenter=DataCenter.US_GA_2),
+    NetworkVolume(name="models-eu", size=100, datacenter=DataCenter.EU_RO_1),
+]
+
+@Endpoint(
+    name="global-server",
+    gpu=GpuGroup.ANY,
+    datacenter=[DataCenter.US_GA_2, DataCenter.EU_RO_1],
+    volume=volumes
+)
+async def serve(data: dict) -> dict:
+    ...
+```
+
+See [Flash storage](storage-1.md) for setup instructions.
+
+## Endpoint parameters <a href="#endpoint-parameters" id="endpoint-parameters"></a>
+
+For a complete list of parameters available for the `Endpoint` class, see [Endpoint parameters](endpoint-parameters.md).
+
+## Working with jobs (client mode) <a href="#working-with-jobs-client-mode" id="working-with-jobs-client-mode"></a>
+
+When using `Endpoint(id=...)` or `Endpoint(image=...)`, you get an `EndpointJob` object for async operations:
+
+```
+ep = Endpoint(id="abc123")
+
+# Submit a job
+job = await ep.run({"prompt": "hello"})
+
+# Check status
+status = await job.status()  # "IN_PROGRESS", "COMPLETED", etc.
+
+# Wait for completion
+await job.wait(timeout=60)  # Optional timeout in seconds
+
+# Access results
+print(job.id)      # Job ID
+print(job.output)  # Result payload
+print(job.error)   # Error message if failed
+print(job.done)    # True if completed/failed
+
+# Cancel a job
+await job.cancel()
+```
+
+## Next steps <a href="#next-steps" id="next-steps"></a>
+
+## Custom Docker images <a href="#r_qaimndq6lkn4t9" id="r_qaimndq6lkn4t9"></a>
+
+Deploy pre-built Docker images with Flash.
+
+## Build API endpoints <a href="#r_1aaimndq6lkn4t9" id="r_1aaimndq6lkn4t9"></a>
+
+Create production APIs with Flash apps.
+
+## Deploy applications <a href="#r_1qaimndq6lkn4t9" id="r_1qaimndq6lkn4t9"></a>
+
+Deploy Flash applications for production.
+
+## Clean up endpoints <a href="#r_2aaimndq6lkn4t9" id="r_2aaimndq6lkn4t9"></a>
+
+Remove development endpoints when done testing.Last modified on November 1, 2026<a href="https://github.com/runpod/docs/edit/main/flash/create-endpoints.mdx" target="_blank">Suggest edits</a><a href="https://github.com/runpod/docs/issues/new?title=Issue%20on%20docs&amp;body=Path:%20/flash/create-endpoints" target="_blank">Raise issue</a>

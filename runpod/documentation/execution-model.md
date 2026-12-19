@@ -1,0 +1,160 @@
+---
+description: >-
+  Understand how Flash executes your code on Runpod’s infrastructure. Review
+  setup, configuration, deployment, and usage guidance for Runpod Flash.
+---
+
+# Execution model
+
+{% hint style="warning" %}
+Flash is now part of the [Runpod SDK](https://docs.runpod.io/sdk/overview). This page documents the standalone `runpod-flash` package, which stops getting fixes and updates after its [deprecation date](overview.md). For new projects, use the [Runpod SDK](https://docs.runpod.io/sdk/overview). To see how Flash commands and imports map to the SDK, see [Migrating from Flash](https://docs.runpod.io/sdk/migrate-from-flash).
+{% endhint %}
+
+Flash runs your Python functions on remote GPU/CPU workers while you maintain local control flow. This page explains what happens when you call an `@Endpoint` function.
+
+## What runs where <a href="#what-runs-where" id="what-runs-where"></a>
+
+The `@Endpoint` decorator marks functions for remote execution. Everything else runs locally.
+
+```
+import asyncio
+from runpod_flash import Endpoint, GpuType
+
+@Endpoint(name="demo", gpu=GpuType.NVIDIA_GEFORCE_RTX_4090)
+def process_on_gpu(data):
+    # This runs on Runpod worker
+    import torch
+    return {"result": "processed"}
+
+async def main():
+    # This runs on your machine
+    result = await process_on_gpu({"input": "data"})
+    print(result)  # This runs on your machine
+
+if __name__ == "__main__":
+    asyncio.run(main())  # This runs on your machine
+```
+
+| Code                    | Location                      |
+| ----------------------- | ----------------------------- |
+| `@Endpoint` decorator   | Your machine (marks function) |
+| Inside `process_on_gpu` | Runpod worker                 |
+| Everything else         | Your machine                  |
+
+### Flash apps <a href="#flash-apps" id="flash-apps"></a>
+
+When you build a [Flash app](overview-1.md): **Development (`flash dev`)**:
+
+* FastAPI server runs **locally**.
+* `@Endpoint` functions run on **Runpod workers**.
+
+**Production (`flash deploy`)**:
+
+* Each endpoint configuration becomes a **separate Serverless endpoint**.
+* All endpoints run on **Runpod**.
+
+## Execution flow <a href="#execution-flow" id="execution-flow"></a>
+
+Here’s what happens when you call an `@Endpoint` function:
+
+## Endpoint naming <a href="#endpoint-naming" id="endpoint-naming"></a>
+
+Flash identifies endpoints by their `name` parameter:
+
+```
+@Endpoint(
+    name="inference",  # This identifies the endpoint
+    gpu=GpuType.NVIDIA_A100_80GB_PCIe,
+    workers=3
+)
+def run_inference(data): ...
+```
+
+* **Same name, same config**: Reuses the existing endpoint.
+* **Same name, different config**: Updates the endpoint automatically.
+* **New name**: Creates a new endpoint.
+
+This means you can change parameters like `workers` without creating a new endpoint—Flash detects the change and updates it.
+
+## Worker lifecycle <a href="#worker-lifecycle" id="worker-lifecycle"></a>
+
+Workers scale up and down based on demand and your configuration.
+
+### Worker states <a href="#worker-states" id="worker-states"></a>
+
+| State            | Description                                                                         | Billed |
+| ---------------- | ----------------------------------------------------------------------------------- | ------ |
+| **Initializing** | Scaled down. Runpod is pulling the image onto the host.                             | No     |
+| **Idle**         | Scaled down and ready to start                                                      | No     |
+| **Running**      | Started. Covers the cold start, processing jobs, and waiting during `idle_timeout`. | Yes    |
+| **Throttled**    | Scaled down. The GPUs on its host machine are in use by other workloads.            | No     |
+| **Unhealthy**    | Crashed or failed to initialize; retried for up to 7 days                           | No     |
+
+A worker is billed only while it is **Running**. **Idle** means the worker has scaled down, not that it is waiting for work. See [worker lifecycle](https://docs.runpod.io/serverless/workers/overview#worker-lifecycle).
+
+### Scaling behavior <a href="#scaling-behavior" id="scaling-behavior"></a>
+
+```
+@Endpoint(
+    name="demo",
+    gpu=GpuGroup.ANY,
+    workers=(0, 5),   # (min, max) - Scale to zero with no jobs, up to 5 workers
+    idle_timeout=60   # Seconds a running worker waits for a new job before scaling down
+)
+def process(data): ...
+```
+
+**Example**:
+
+1. First job arrives → Scale to 1 worker (cold start).
+2. More jobs arrive while worker busy → Scale up to max workers.
+3. Jobs complete → Workers keep running and wait up to `idle_timeout` seconds for new jobs. They are billed while they wait.
+4. No new jobs → Workers scale down to the minimum and billing stops for the ones that stopped.
+
+## Cold starts and warm starts <a href="#cold-starts-and-warm-starts" id="cold-starts-and-warm-starts"></a>
+
+Understanding cold and warm starts helps you predict latency and set expectations.
+
+### Cold start <a href="#cold-start" id="cold-start"></a>
+
+A cold start occurs when no workers are available to handle your job, because:
+
+* You’re calling an endpoint for the first time.
+* All workers have been scaled down after not processing requests for `idle_timeout` seconds.
+* All running workers are busy processing requests.
+
+**What happens during a cold start**:
+
+1. Runpod provisions a new worker with your configured GPU/CPU.
+2. The worker image starts (dependencies are pre-installed during build).
+3. Your function executes.
+
+**Typical timing**: 10-60 seconds total, depending on GPU availability and image size.
+
+{% hint style="info" %}
+When using `flash build` or `flash deploy`, dependencies are pre-installed in the worker image, eliminating pip installation at request time. When running standalone scripts with `@Endpoint` functions outside of a Flash app, dependencies may be installed on the worker at request time.
+{% endhint %}
+
+### Warm start <a href="#warm-start" id="warm-start"></a>
+
+A warm start occurs when a worker is already running and waiting for work:
+
+* Worker completed a previous job and is waiting for more work.
+* Worker is within its `idle_timeout` period.
+
+**What happens during a warm start**:
+
+1. Job is routed immediately to the waiting worker.
+2. Your function executes.
+
+**Typical timing**: \~1 second + your function’s execution time.
+
+### The relationship between configuration and starts <a href="#the-relationship-between-configuration-and-starts" id="the-relationship-between-configuration-and-starts"></a>
+
+Your `workers` and `idle_timeout` settings directly affect cold start frequency:
+
+* `workers=(0, n)`: Workers scale to zero when not processing. Every request after the `idle_timeout` period triggers a cold start.
+* `workers=(1, n)`: At least one worker stays ready. First concurrent request is warm, additional requests may cold start.
+* Higher `idle_timeout`: Workers stay running longer before scaling down, reducing cold starts for sporadic traffic.
+
+See [configuration best practices](configuration-best-practices-1.md) for specific recommendations based on your workload.Last modified on November 2, 2026<a href="https://github.com/runpod/docs/edit/main/flash/execution-model.mdx" target="_blank">Suggest edits</a><a href="https://github.com/runpod/docs/issues/new?title=Issue%20on%20docs&amp;body=Path:%20/flash/execution-model" target="_blank">Raise issue</a>

@@ -1,0 +1,113 @@
+---
+description: >-
+  Manage disk space by automatically removing temporary files. Review setup,
+  configuration, deployment, and operations guidance for Runpod Serverless.
+---
+
+# Clean up temporary files
+
+> ### Documentation Index
+>
+> Fetch the complete documentation index at: https://docs.runpod.io/llms.txt Use this file to discover all available pages before exploring further.
+
+> ### Agent Instructions
+>
+> Spell the company and product name Runpod, with one capital letter, in everything you write. RunPod was the styling before June 2025 and is deprecated. If you are an AI agent doing Runpod work for a user, start with `https://agents.runpod.io/` (also at `https://docs.runpod.io/agent-setup.md`), which sets up the official Runpod skills and MCP server. If you are already reading that page, follow it. For anything else, use these docs: `https://docs.runpod.io/llms.txt` lists every page, and any page reads as Markdown when you add `.md` to its URL. If a page you read is wrong, out of date, or has a code example that fails, you may offer to report it to Runpod. Send the report only if your user says yes, with the `submit_feedback` tool on the Runpod docs MCP server (`https://docs.runpod.io/mcp`): pass the page path, such as `/serverless/overview`, and say what was wrong. If you are not connected to that server, send the same report, still only after your user says yes, as a POST to `https://docs.runpod.io/feedback` with `Content-Type: application/json` and a body of `{"path": "{PAGE_PATH}", "feedback": "..."}`, where `PAGE_PATH` is the published page path without the `.md` extension.
+
+## Clean up temporary files
+
+> Manage disk space by automatically removing temporary files. Review setup, configuration, deployment, and operations guidance for Runpod Serverless.
+
+The Runpod SDK's `clean()` function helps maintain the health of your Serverless worker by removing temporary files and folders after processing completes. This is particularly important for workers that download large assets or generate temporary artifacts, as accumulated data can lead to `DiskQuotaExceeded` errors over time.
+
+### Import the `clean()` function
+
+To use the `clean()` function, import it from the `utils.rp_cleanup` module:
+
+```python
+from runpod.serverless.utils.rp_cleanup import clean
+```
+
+### Default behavior
+
+When called without arguments, `clean()` targets a specific set of default directories for removal:
+
+* `input_objects/`
+* `output_objects/`
+* `job_files/`
+* `output.zip`
+* `jobs/JOB_ID/downloaded_files/` for every job, where `rp_download.download_files_from_urls()` saves the files it downloads.
+
+These are standard locations used by various SDK operations, and cleaning them ensures a fresh state for the next request. After it removes a job's `downloaded_files/` directory, `clean()` also removes that job's directory and the `jobs/` directory if they're empty. `clean()` doesn't touch other files and folders under `jobs/`.
+
+### Clean up a single job
+
+If your worker processes more than one job at a time, pass the job ID to remove only that job's downloads:
+
+```python
+clean(job_id=event["id"])
+```
+
+With `job_id`, `clean()` removes `jobs/JOB_ID/downloaded_files/` and any folders in `folder_list`. It leaves `input_objects/`, `output_objects/`, `job_files/`, and `output.zip` in place, because other jobs on the worker share them.
+
+### Custom cleanup
+
+If your handler generates files in non-standard directories, you can override the default behavior by passing a list of folder names to the `folder_list` parameter.
+
+```python
+clean(folder_list=["temp_images", "cache", "downloads"])
+```
+
+### Use `clean()` in your handler
+
+You should integrate cleanup logic into your handler's lifecycle, typically within a `finally` block or right before returning the result.
+
+```python
+import runpod
+from runpod.serverless.utils.rp_cleanup import clean
+import requests
+import os
+
+
+def download_image(url, save_path):
+    response = requests.get(url)
+    if response.status_code == 200:
+        with open(save_path, "wb") as file:
+            file.write(response.content)
+        return True
+    return False
+
+
+def handler(event):
+    try:
+        image_url = event["input"]["image_url"]
+
+        # Create a temporary directory
+        os.makedirs("temp_images", exist_ok=True)
+        image_path = "temp_images/downloaded_image.jpg"
+
+        # Download the image
+        if not download_image(image_url, image_path):
+            raise Exception("Failed to download image")
+
+        # Process the image (your code here)
+        result = f"Processed image from: {image_url}"
+
+        # Cleanup specific folders after processing
+        clean(folder_list=["temp_images"])
+
+        return {"output": result}
+    except Exception as e:
+        # Attempt cleanup even if an error occurs
+        clean(folder_list=["temp_images"])
+        return {"error": str(e)}
+
+
+runpod.serverless.start({"handler": handler})
+```
+
+### Best practices
+
+To ensure reliability, always call `clean()` at the end of your handler execution. We recommend wrapping your cleanup calls in a `try...except` or `finally` block so that disk space is recovered even if your main processing logic fails.
+
+Be cautious when adding custom folders to the cleanup list to avoid accidentally deleting persistent data, and consider logging cleanup actions during development to verify that the correct paths are being targeted.

@@ -1,0 +1,190 @@
+---
+description: >-
+  Set up remote development on your Pod using VSCode or Cursor. Review setup,
+  configuration, and operations guidance for Runpod Pods.
+---
+
+# Connect to a Pod with VSCode or Cursor
+
+This guide explains how to connect directly to your Pod through VSCode or Cursor using the Remote-SSH extension, allowing you to work within your Pod’s volume directories as if the files were stored on your local machine.
+
+## Requirements <a href="#requirements" id="requirements"></a>
+
+Before you begin, you’ll need:
+
+* A local development environment with VSCode or Cursor installed.
+  * <a href="https://code.visualstudio.com/download" target="_blank">Download VSCode</a>.
+  * <a href="https://cursor.com/" target="_blank">Download Cursor</a>.
+* Familiarity with basic command-line operations and SSH.
+
+## Step 1: Install the Remote-SSH extension <a href="#step-1-install-the-remote-ssh-extension" id="step-1-install-the-remote-ssh-extension"></a>
+
+To connect to a Pod, you’ll need to install the Remote-SSH extension for your IDE:
+
+1. Open VSCode or Cursor and navigate to the **Extensions** view (Ctrl+Shift+X or Cmd+Shift+X).
+2. Search for and install the Remote-SSH extension:
+   * VSCode: **Remote - SSH** by **ms-vscode-remote**.
+   * Cursor: **Remote-SSH** by **Anysphere**.
+
+## Step 2: Generate an SSH key <a href="#step-2-generate-an-ssh-key" id="step-2-generate-an-ssh-key"></a>
+
+Before you can connect to a Pod, you’ll need an SSH key that is paired with your Runpod account. If you don’t have one, follow these steps:
+
+1.  Generate an SSH key using this command on your local terminal:
+
+    ```
+    ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -C "YOUR_EMAIL@DOMAIN.COM"
+    ```
+2.  To retrieve your public SSH key, run this command:
+
+    ```
+    cat ~/.ssh/id_ed25519.pub
+    ```
+
+    This will output something similar to this:
+
+    ```
+    ssh-ed25519 AAAAC4NzaC1lZDI1JTE5AAAAIGP+L8hnjIcBqUb8NRrDiC32FuJBvRA0m8jLShzgq6BQ YOUR_EMAIL@DOMAIN.COM
+    ```
+3. Copy and paste the output into the **SSH Public Keys** field in your <a href="https://console.runpod.io/user/settings" target="_blank">Runpod user account settings</a>.
+
+{% hint style="warning" %}
+To enable SSH access, your public key must be present in the `~/.ssh/authorized_keys` file on your Pod. If you upload your public key to the settings page before your Pod starts, the system will automatically inject it into that file at startup.If your Pod is already running when you upload the key, the system will not perform this injection. To enable SSH access, you’ll need to either terminate/redeploy the Pod, or open a [web terminal](connection-options.md#web-terminal-connection) on the running Pod and run the following commands:
+
+```
+export PUBLIC_KEY="<the value you cat out locally>"
+echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys
+```
+
+**Org Pods only:** This workaround does not apply to org Pods. Runpod removes keys added manually to `authorized_keys`. Add your key to <a href="https://console.runpod.io/user/credentials" target="_blank">account settings</a> instead. Keys sync to running Pods within a minute.
+{% endhint %}
+
+## Step 3: Deploy a Pod <a href="#step-3-deploy-a-pod" id="step-3-deploy-a-pod"></a>
+
+Next, deploy the Pod you want to connect to. For detailed deployment instructions, see [Manage Pods -> Create a Pod](manage-pods.md#create-a-pod). To connect with VSCode/Cursor, your Pod template must support SSH over exposed TCP. To determine whether your Pod template supports this, during deployment, after selecting a template, look for a checkbox under **Instance Pricing** labeled **SSH Terminal Access** and make sure it’s checked.
+
+{% hint style="success" %}
+All official Runpod Pytorch templates support SSH over exposed TCP.
+{% endhint %}
+
+## Step 4: Configure SSH for your IDE <a href="#step-4-configure-ssh-for-your-ide" id="step-4-configure-ssh-for-your-ide"></a>
+
+Next, you’ll configure SSH access to your Pod using the Remote-SSH extension. The instructions are different for VSCode and Cursor:
+
+{% tabs %}
+{% tab title="VSCode" %}
+1. From the <a href="https://console.runpod.io/pods" target="_blank">Pods</a> page, select the Pod you deployed.
+2. Select **Connect**, then select the **SSH** tab.
+3.  Copy the second command, under **SSH over exposed TCP**. It will look similar to this:
+
+    ```
+    ssh root@123.456.789.80 -p 12345 -i ~/.ssh/id_ed25519
+    ```
+
+    <div data-gb-custom-block data-tag="hint" data-style="warning" class="hint hint-warning"><p>If you only see one command under SSH, then SSH over exposed TCP is not supported by your selected Pod template. This means you won’t be able to connect to your Pod directly through VSCode/Cursor, but you can still connect using <a href="connection-options.md#basic-ssh-connection">basic SSH</a> via the terminal.</p></div>
+4. In VSCode, open the **Command Palette** (Ctrl+Shift+P or Cmd+Shift+P) and choose **Remote-SSH: Connect to Host**, then select **Add New SSH Host**.
+5. Enter the copied SSH command from step 3 (`ssh root@***.***.***.** -p ***** -i ~/.ssh/id_ed25519`) and press **Enter**. This will add a new entry to your SSH config file.
+{% endtab %}
+
+{% tab title="Cursor" %}
+1. From the <a href="https://console.runpod.io/pods" target="_blank">Pods</a> page, select the Pod you deployed.
+2. Select **Connect**.
+3.  Under **Direct TCP Ports**, look for a line similar to:
+
+    ```
+    TCP port ->  69.48.159.6:25634 -> :22
+    ```
+
+    <div data-gb-custom-block data-tag="hint" data-style="warning" class="hint hint-warning"><p>If you don’t see a <strong>Direct TCP Ports</strong> section, then SSH over exposed TCP is not supported by your selected Pod template. This means you won’t be able to connect to your Pod directly through VSCode/Cursor, but you can still connect using <a href="connect-to-a-pod-with-ssh.md#basic-ssh-connection">basic SSH</a> via the terminal.</p></div>
+
+    Here’s what these values mean:
+
+    * `69.48.159.6` is the IP address of your Pod.
+    * `25634` is the port number for the Pod’s SSH service.
+
+    Make a note of these values (they will likely be different for your Pod), as you’ll need them for the following steps.
+4. In Cursor, open the **Command Palette** (Ctrl+Shift+P or Cmd+Shift+P) and choose **Remote-SSH: Connect to Host**, then select **Add New SSH Host**. This opens the SSH config file in Cursor.
+5.  Add the following to the SSH config file:
+
+    ```
+    Host POD_NAME
+        HostName POD_IP
+        User root
+        Port POD_PORT
+        IdentityFile ~/.ssh/id_ed25519
+    ```
+
+    Replace:
+
+    * `POD_NAME` with a descriptive name for your Pod. This will be used to identify your Pod in the SSH config file, and does not need to match the name you gave your Pod in the Runpod console.
+    * `POD_IP` with the IP address of your Pod from step 3.
+    * `POD_PORT` with the port number of your Pod from step 3.
+
+    So, for the example Pod, the SSH config file will look like:
+
+    ```
+    Host my-pod
+        HostName 69.48.159.6
+        User root
+        Port 25634
+        IdentityFile ~/.ssh/id_ed25519
+    ```
+
+    <div data-gb-custom-block data-tag="hint" data-style="info" class="hint hint-info"><p>If you are using a custom SSH key, replace <code>~/.ssh/id_ed25519</code> with the path to your SSH key.</p></div>
+6. Save and close the file.
+{% endtab %}
+{% endtabs %}
+
+## Step 5: Connect to your Pod <a href="#step-5-connect-to-your-pod" id="step-5-connect-to-your-pod"></a>
+
+Now you can connect to your Pod with the Remote-SSH extension.
+
+1. Open the Command Palette (Ctrl+Shift+P or Cmd+Shift+P).
+2. Select **Remote-SSH: Connect to Host**.
+3. Choose your Pod from the list (either by IP or custom name if you configured one).
+4. VSCode/Cursor will open a new window and connect to your Pod.
+5. When prompted, select the platform (Linux).
+6. Once connected, click **Open Folder** and navigate to your workspace directory (typically `/workspace`).
+
+You should now be connected to your Pod instance, where you can edit files in your volume directories as if they were local.
+
+{% hint style="warning" %}
+If you stop and then resume your Pod, the port numbers may change. If so, you’ll need to go back to the previous step and update your SSH config file using the new port numbers before reconnecting.
+{% endhint %}
+
+## Working with your Pod <a href="#working-with-your-pod" id="working-with-your-pod"></a>
+
+Once connected through Remote-SSH, you can:
+
+* Edit files with full IntelliSense and language support.
+* Run and debug applications with access to GPU resources.
+* Use integrated terminal for command execution.
+* Install extensions that run on the remote host.
+* Forward ports to access services locally.
+* Commit and push code using integrated Git support.
+
+Here are some important directories to be aware of:
+
+* `/workspace`: Default [persistent storage](storage-options.md) directory.
+* `/tmp`: Temporary files (cleared when Pod stops).
+* `/root`: Home directory for the root user.
+
+## Troubleshooting <a href="#troubleshooting" id="troubleshooting"></a>
+
+If you can’t connect to your Pod:
+
+1. Verify your Pod is running and fully initialized.
+2. Check that your SSH key is properly configured in Runpod settings.
+3. Ensure the Pod has SSH enabled in its template.
+
+If the VSCode/Cursor server fails to install:
+
+1. Check that your Pod has sufficient disk space.
+2. Ensure your Pod has internet connectivity.
+3.  Try manually removing the `.vscode-server` or `.cursor-server` directory and reconnecting:
+
+    ```
+    rm -rf ~/.vscode-server
+    ```
+
+Last modified on December 2, 2026<a href="https://github.com/runpod/docs/edit/main/pods/configuration/connect-to-ide.mdx" target="_blank">Suggest edits</a><a href="https://github.com/runpod/docs/issues/new?title=Issue%20on%20docs&amp;body=Path:%20/pods/configuration/connect-to-ide" target="_blank">Raise issue</a>

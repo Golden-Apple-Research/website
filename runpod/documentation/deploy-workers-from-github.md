@@ -1,0 +1,229 @@
+---
+description: >-
+  Speed up development by deploying workers directly from GitHub. Review
+  configuration and operations guidance for Runpod Serverless.
+---
+
+# Deploy workers from GitHub
+
+Runpod’s GitHub integration simplifies your workflow by pulling your code and Dockerfile from GitHub, building the container image, storing it in Runpod’s secure container registry, and deploying it to your endpoint.
+
+## Requirements <a href="#requirements" id="requirements"></a>
+
+To deploy a worker from GitHub, you need:
+
+* A working [handler function](overview-5.md) in a GitHub repository.
+* A Dockerfile in your repository. See [Creating a Dockerfile](deploy-workers-from-docker-hub.md#creating-a-dockerfile) for details.
+* A GitHub account.
+
+You don’t need a `.runpod` directory (`hub.json`, `tests.json`) to deploy from GitHub. Those files are only required to list the repo on the [Runpod Hub](https://docs.runpod.io/hub/publishing-guide).
+
+{% hint style="success" %}
+For an example repository containing the minimal files necessary for deployment, see <a href="https://github.com/runpod-workers/worker-basic" target="_blank">runpod-workers/worker-basic</a> on GitHub.
+{% endhint %}
+
+## Authorize Runpod with GitHub <a href="#authorize-runpod-with-github" id="authorize-runpod-with-github"></a>
+
+Before deploying from GitHub, you need to authorize Runpod to access your repositories:
+
+1. Open the <a href="https://console.runpod.io/user/settings" target="_blank">settings page</a> in the Runpod console.
+2. Find the **GitHub** card under **Connections** and click **Connect**.
+3. Sign in using the GitHub authorization flow. This will open your GitHub account settings page.
+4. Choose which repositories Runpod can access:
+   * **All repositories:** Access to all current and future repositories.
+   * **Only select repositories:** Choose specific repositories.
+5. Click **Save**.
+
+You can manage this connection using Runpod settings or GitHub account settings, in the **Applications** tab.
+
+## Deploy from GitHub <a href="#deploy-from-github" id="deploy-from-github"></a>
+
+To deploy a worker from a GitHub repository:
+
+1. Go to the <a href="https://www.console.runpod.io/serverless" target="_blank">Serverless section</a> of the Runpod console
+2. Click **New Endpoint**
+3. Under **Import Git Repository**, use the search bar or menu to select the repository containing your code. This menu is populated with all repos connected to your account (repos you’ve forked/created, or owned by your GitHub organizations).
+4.  Configure your deployment options:
+
+    * **Branch:** Select which branch to deploy from.
+    * **Dockerfile Path:** Specify the path to your Dockerfile (if not in root).
+
+    Then click **Next**.
+5. Configure your endpoint settings:
+   * Enter an **Endpoint Name**.
+   * Choose your **Endpoint Type**: select **Queue** for traditional queue-based processing or **Load Balancer** for direct HTTP access (see [Load balancing endpoints](overview-9.md) for details).
+   * Under **GPU Configuration**, select the appropriate GPU types for your workload.
+   * Configure [other settings](endpoint-settings.md) as needed (active/max workers, timeouts, environment variables).
+6. Click **Deploy Endpoint** to deploy your worker.
+
+Runpod will build your Docker image and deploy it to your endpoint automatically. You’ll be redirected to the endpoint details page when complete.
+
+## Monitor build status <a href="#monitor-build-status" id="monitor-build-status"></a>
+
+You can monitor your build status in the **Builds** tab of your endpoint detail page. Builds progress through these statuses:
+
+| Status    | Description                                         |
+| --------- | --------------------------------------------------- |
+| Pending   | Runpod is scheduling the build.                     |
+| Building  | Runpod is building your container.                  |
+| Uploading | Runpod is uploading your container to the registry. |
+| Testing   | Runpod is testing your Serverless worker.           |
+| Completed | Runpod completed the build and upload.              |
+| Failed    | Something went wrong (check build logs).            |
+
+## Update your endpoint <a href="#update-your-endpoint" id="update-your-endpoint"></a>
+
+When you make changes to your GitHub repository, they won’t automatically be pushed to your endpoint. To trigger an update for the workers on your endpoint, create a new release for the GitHub repository. For detailed instructions on creating releases, see the <a href="https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository" target="_blank">GitHub documentation</a>.
+
+## Roll back to a previous build <a href="#roll-back-to-a-previous-build" id="roll-back-to-a-previous-build"></a>
+
+Roll back your endpoint to any previous build directly from the Runpod console. This restores your endpoint to an earlier version without waiting for a new GitHub release.
+
+### Requirements <a href="#requirements-2" id="requirements-2"></a>
+
+To roll back an endpoint, you need:
+
+* An existing endpoint deployed with GitHub integration.
+* At least one previous build available in your deployment history.
+
+### Roll back a deployment <a href="#roll-back-a-deployment" id="roll-back-a-deployment"></a>
+
+To roll back your endpoint to a previous build: 1
+
+Navigate to your endpoint
+
+Open the endpoint details page in the <a href="https://www.console.runpod.io/serverless" target="_blank">Serverless section</a> of the Runpod console.2
+
+Select a previous build
+
+Click the **Builds** tab to view your deployment history.Find the build you want to roll back to, then click the three dots menu button next to that build.3
+
+Initiate the rollback
+
+Select **Rollback** from the menu.Review the confirmation modal and click **Confirm** to proceed with the rollback. After confirming, your endpoint rolls back to the selected build. A banner appears at the top of the endpoint page indicating the endpoint is on a rolled-back version.
+
+### Rollback behavior <a href="#rollback-behavior" id="rollback-behavior"></a>
+
+When you roll back an endpoint:
+
+* Your endpoint immediately switches to the Docker image from the selected previous build.
+* The rollback banner displays at the top of your endpoint page to indicate the current state.
+* Your endpoint remains on the rolled-back version until you deploy a new release from GitHub.
+* When you push a new commit and create a release, the new build automatically becomes the active version and supersedes the rollback.
+
+## Manage multiple environments <a href="#manage-multiple-environments" id="manage-multiple-environments"></a>
+
+GitHub integration enables streamlined development workflows by supporting multiple environments:
+
+* Production endpoint tracking the `main` branch.
+* Staging endpoint tracking the `dev` branch.
+
+To set up multiple environments:
+
+1. Create a new branch for your staging endpoint.
+2. [Create an endpoint](deploy-workers-from-github.md#deploying-from-github) for your production branch.
+3. On the Serverless page of the Runpod console, click the three dots to the top right of your production endpoint. Click **Clone Endpoint**.
+4. Expand the **Repository Configuration** section and select your staging branch.
+5. Click **Deploy Endpoint**.
+
+Each environment maintains independent GPU and worker configurations.
+
+## Continuous integration with GitHub Actions <a href="#continuous-integration-with-github-actions" id="continuous-integration-with-github-actions"></a>
+
+You can enhance your workflow with GitHub Actions for testing before deployment:
+
+1.  Create a workflow file at `.github/workflows/test-and-deploy.yml`:
+
+    ```
+    name: Test and Deploy
+
+    on:
+    push:
+       branches: [ main ]
+    pull_request:
+       branches: [ main ]
+
+    jobs:
+    test-and-deploy:
+       runs-on: ubuntu-latest
+       steps:
+       - uses: actions/checkout@v3
+       
+       - name: Build and push Docker image
+          uses: docker/build-push-action@v4
+          with:
+          context: .
+          push: true
+          tags: [DOCKER_USERNAME]/[WORKER_NAME]:${{ github.sha }}
+          
+       - name: Run Tests
+          uses: runpod/runpod-test-runner@v1
+          with:
+          image-tag: [DOCKER_USERNAME]/[WORKER_NAME]:${{ github.sha }}
+          runpod-api-key: ${{ secrets.RUNPOD_API_KEY }} # Add your API key to a GitHub secret
+          test-filename: .github/tests.json
+          request-timeout: 300
+    ```
+
+    <div data-gb-custom-block data-tag="hint" data-style="success" class="hint hint-success"><p>To add your Runpod API key to a GitHub secret, see <a href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets" target="_blank">Using secrets in GitHub Actions</a>.</p></div>
+2.  Create test cases for your repository at `.github/tests.json`:
+
+    ```
+    [
+    {
+       "input": {
+          "prompt": "Test input 1"
+       },
+       "expected_output": {
+          "status": "COMPLETED"
+       }
+    },
+    {
+       "input": {
+          "prompt": "Test input 2",
+          "parameter": "value"
+       },
+       "expected_output": {
+          "status": "COMPLETED"
+       }
+    }
+    ]
+    ```
+
+## Troubleshoot deployment issues <a href="#troubleshoot-deployment-issues" id="troubleshoot-deployment-issues"></a>
+
+If your worker fails to deploy or process requests:
+
+* Check the build logs in the Runpod console for error messages.
+* Verify your Dockerfile is properly configured.
+* Ensure your handler function works correctly in local testing.
+* Check that your repository structure matches what’s expected in your Dockerfile.
+* Verify you have the necessary permissions on the GitHub repository.
+
+## Disconnect from GitHub <a href="#disconnect-from-github" id="disconnect-from-github"></a>
+
+To disconnect your GitHub account from Runpod:
+
+1. Go to <a href="https://www.console.runpod.io/user/settings" target="_blank">Runpod Settings</a> → **Connections** → **Edit Connection**
+2. Select your GitHub account.
+3. Click **Configure**.
+4. Scroll down to the Danger Zone.
+5. Uninstall “Runpod Inc.”
+
+## Limitations <a href="#limitations" id="limitations"></a>
+
+Runpod has the following limitations when using the GitHub integration to deploy your worker:
+
+*   **Build time limit**: The GitHub integration has two separate time limits:
+
+    * **Total build window**: The entire build process (cloning, building, uploading, and testing) must complete within 160 minutes (2.5 hours).
+    * **Docker build timeout**: The `docker build` step must complete within 30 minutes. If your dependencies or model weights take longer to download and install, pre-build your image locally and push to a container registry instead.
+
+    If you see an error like “Build exceeded maximum time limit of 1800 seconds (30.0 minutes)”, this refers to the Docker build timeout, not the overall 160-minute limit.
+* **Image size restriction**: Docker images cannot exceed 80 GB. Plan your image requirements accordingly, particularly when including large model weights or dependencies.
+* **Base image limitations**: The integration doesn’t support privately hosted images as base images. Consider incorporating essential components directly into your Dockerfile instead.
+* **Hardware-specific builds**: Builds requiring GPU access during construction (such as those using GPU-compiled versions of libraries like `bitsandbytes`) are not supported.
+* **Platform exclusivity**: Images built through Runpod’s image builder service are designed exclusively for Runpod’s infrastructure and cannot be pulled or executed on other platforms.
+* **Single GitHub connection**: Each Runpod account can link to only one GitHub account. This connection cannot be shared among team members, requiring separate Runpod accounts for collaborative projects.
+
+Last modified on October 26, 2026<a href="https://github.com/runpod/docs/edit/main/serverless/workers/github-integration.mdx" target="_blank">Suggest edits</a><a href="https://github.com/runpod/docs/issues/new?title=Issue%20on%20docs&amp;body=Path:%20/serverless/workers/github-integration" target="_blank">Raise issue</a>

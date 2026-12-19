@@ -1,0 +1,253 @@
+---
+description: >-
+  Build a concurrent handler function to process multiple requests
+  simultaneously on a single worker. See Runpod Serverless setup and usage
+  details.
+---
+
+# Build a concurrent handler
+
+## Requirements <a href="#requirements" id="requirements"></a>
+
+* You’ve [created a Runpod account](https://docs.runpod.io/accounts-billing/manage-accounts).
+* You’ve installed the Runpod SDK (`pip install runpod`).
+* You know how to build a [basic handler function](overview-5.md).
+
+## Step 1: Set up your environment <a href="#step-1-set-up-your-environment" id="step-1-set-up-your-environment"></a>
+
+First, set up a virtual environment and install the necessary packages:
+
+```
+# Create a Python virtual environment
+python3 -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install runpod asyncio
+```
+
+## Step 2: Create a concurrent handler file <a href="#step-2-create-a-concurrent-handler-file" id="step-2-create-a-concurrent-handler-file"></a>
+
+Create a file named `concurrent_handler.py` and add the following code:
+
+{% code title="concurrent_handler.py" %}
+```
+import runpod
+import asyncio
+import random
+
+# Global variable to simulate a varying request rate
+request_rate = 0
+
+async def process_request(job):
+    # This function processes incoming requests concurrently.
+    #
+    # Args:
+    #     job (dict): Contains the input data and request metadata
+    #
+    # Returns:
+    #     str: The processed result
+ 
+    
+    # Extract input data
+    job_input = job["input"]
+    delay = job_input.get("delay", 1)
+    
+    # Simulate an asynchronous task (like a database query or API call)
+    await asyncio.sleep(delay)
+    
+    return f"Processed: {job_input}"
+
+# Placeholder code for a dynamic concurrency adjustment function 
+def adjust_concurrency(current_concurrency):
+    return 50
+
+def update_request_rate():
+    """Simulates changes in the request rate to mimic real-world scenarios."""
+    global request_rate
+    request_rate = random.randint(20, 100)
+
+# Start the Serverless function when the script is run
+if __name__ == "__main__":
+    runpod.serverless.start({
+        "handler": process_request,
+        "concurrency_modifier": adjust_concurrency
+    })
+```
+{% endcode %}
+
+The `process_request` function uses the `async` keyword, enabling it to use non-blocking I/O operations with `await`. This allows the function to pause during I/O operations (simulated with `asyncio.sleep()`) and handle other requests while waiting. The `update_request_rate` function simulates monitoring request patterns for adaptive scaling. This example uses a simple random number generator to simulate changing request patterns. In a production environment, you would:
+
+* Track actual request counts and response times.
+* Monitor system resource usage, such as CPU and memory.
+* Adjust concurrency based on real performance metrics.
+
+## Step 3: Implement dynamic concurrency adjustment <a href="#step-3-implement-dynamic-concurrency-adjustment" id="step-3-implement-dynamic-concurrency-adjustment"></a>
+
+Let’s enhance our handler with dynamic concurrency adjustment. This will allow your worker to handle more requests during high traffic periods and conserve resources during low traffic periods. Replace the placeholder `adjust_concurrency` function with this improved version:
+
+```
+def adjust_concurrency(current_concurrency):
+    # Dynamically adjust the worker's concurrency level based on request load.
+    #
+    # Args:
+    #     current_concurrency (int): The current concurrency level
+    #
+    # Returns:
+    #     int: The new concurrency level
+
+    global request_rate
+    
+    # In production, this would use real metrics
+    update_request_rate()
+    
+    max_concurrency = 10  # Maximum allowable concurrency
+    min_concurrency = 1   # Minimum concurrency to maintain
+    high_request_rate_threshold = 50  # Threshold for high request volume
+    
+    # Increase concurrency if under max limit and request rate is high
+    if (request_rate > high_request_rate_threshold and 
+        current_concurrency < max_concurrency):
+        return current_concurrency + 1
+    # Decrease concurrency if above min limit and request rate is low
+    elif (request_rate <= high_request_rate_threshold and 
+          current_concurrency > min_concurrency):
+        return current_concurrency - 1
+    
+    return current_concurrency
+```
+
+Let’s break down how this function works:
+
+1.  **Control parameters**:
+
+    * `max_concurrency = 10`: Sets an upper limit on concurrency to prevent resource exhaustion.
+    * `min_concurrency = 1`: Ensures at least one request can be processed at a time.
+    * `high_request_rate_threshold = 50`: Defines when to consider traffic “high”.
+
+    You can adjust these parameters based on your specific workload.
+2.  **Scaling up logic**:
+
+    ```
+    if (request_rate > high_request_rate_threshold and 
+        current_concurrency < max_concurrency):
+        return current_concurrency + 1
+    ```
+
+    This increases concurrency by 1 when:
+
+    * The request rate exceeds our threshold (50 requests).
+    * We haven’t reached our maximum concurrency limit.
+3.  **Scaling down logic**:
+
+    ```
+    elif (request_rate <= high_request_rate_threshold and 
+          current_concurrency > min_concurrency):
+        return current_concurrency - 1
+    ```
+
+    This decreases concurrency by 1 when:
+
+    * The request rate is at or below our threshold.
+    * We’re above our minimum concurrency level.
+4.  **Default behavior**:
+
+    ```
+    return current_concurrency
+    ```
+
+    If neither condition is met, maintain the current concurrency level.
+
+With these enhancements, your concurrent handler will now dynamically adjust its concurrency level based on the observed request rate, optimizing resource usage and responsiveness.
+
+## Step 4: Create a test input file <a href="#step-4-create-a-test-input-file" id="step-4-create-a-test-input-file"></a>
+
+Now we’re ready to test our handler. Create a file named `test_input.json` to test your handler locally:
+
+{% code title="test_input.json" %}
+```
+{
+    "input": {
+        "message": "Test concurrent processing",
+        "delay": 0.5
+    }
+}
+```
+{% endcode %}
+
+## Step 5: Test your handler locally <a href="#step-5-test-your-handler-locally" id="step-5-test-your-handler-locally"></a>
+
+Run your handler to verify that it works correctly:
+
+```
+python concurrent_handler.py
+```
+
+You should see output similar to this:
+
+```
+--- Starting Serverless Worker |  Version 1.7.9 ---
+INFO   | Using test_input.json as job input.
+DEBUG  | Retrieved local job: {'input': {'message': 'Test concurrent processing', 'delay': 0.5}, 'id': 'local_test'}
+INFO   | local_test | Started.
+DEBUG  | local_test | Handler output: Processed: {'message': 'Test concurrent processing', 'delay': 0.5}
+DEBUG  | local_test | run_job return: {'output': "Processed: {'message': 'Test concurrent processing', 'delay': 0.5}"}
+INFO   | Job local_test completed successfully.
+INFO   | Job result: {'output': "Processed: {'message': 'Test concurrent processing', 'delay': 0.5}"}
+INFO   | Local testing complete, exiting.
+```
+
+## (Optional) Step 6: Implement real metrics collection <a href="#optional-step-6-implement-real-metrics-collection" id="optional-step-6-implement-real-metrics-collection"></a>
+
+In a production environment, you should to replace the `update_request_rate` function with real metrics collection. Here is an example how you could build this functionality:
+
+```
+def update_request_rate(request_history):
+    # Collects real metrics about request patterns.
+    #
+    # Args:
+    #     request_history (list): A list of request timestamps
+    #
+    # Returns:
+    #     int: The new request rate
+
+    global request_rate
+    
+    # Option 1: Track request count over a time window
+    current_time = time.time()
+    # Count requests in the last minute
+    recent_requests = [r for r in request_history if r > current_time - 60]
+    request_rate = len(recent_requests)
+    
+    # Option 2: Use an exponential moving average
+    # request_rate = 0.9 * request_rate + 0.1 * new_requests
+    
+    # Option 3: Read from a shared metrics service like Redis
+    # request_rate = redis_client.get('recent_request_rate')
+```
+
+## Automatic job stopping <a href="#automatic-job-stopping" id="automatic-job-stopping"></a>
+
+When a worker processes multiple jobs concurrently, individual jobs can be stopped without affecting sibling jobs. If a request expires, times out, or is cancelled, Runpod signals the worker to stop only that job while other in-progress jobs continue running. This behavior is automatic and requires no handler changes. If your async handler needs to release resources when stopped, catch `asyncio.CancelledError`:
+
+```
+async def process_request(job):
+    resource = acquire_resource()
+    try:
+        await do_work(job)
+        return result
+    except asyncio.CancelledError:
+        release_resource(resource)
+        raise
+```
+
+Re-raise `CancelledError` after cleanup so the worker correctly marks the job as stopped.
+
+## Next steps <a href="#next-steps" id="next-steps"></a>
+
+Now that you’ve created a concurrent handler, you’re ready to:
+
+* [Package and deploy your handler as a Serverless worker.](deploy-workers-from-docker-hub.md)
+* [Add error handling for more robust processing.](overview-5.md#error-handling)
+* [Implement streaming responses with generator functions.](overview-5.md#generator-handlers)
+* [Configure your endpoint for optimal performance.](endpoint-settings.md)
+
+Last modified on August 13, 2026<a href="https://github.com/runpod/docs/edit/main/serverless/workers/concurrent-handler.mdx" target="_blank">Suggest edits</a><a href="https://github.com/runpod/docs/issues/new?title=Issue%20on%20docs&amp;body=Path:%20/serverless/workers/concurrent-handler" target="_blank">Raise issue</a>

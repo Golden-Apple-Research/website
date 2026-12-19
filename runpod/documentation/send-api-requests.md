@@ -1,0 +1,270 @@
+---
+description: >-
+  Submit and manage jobs for your queue-based endpoints by sending HTTP
+  requests. Review configuration and operations guidance for Runpod Serverless.
+---
+
+# Send API requests
+
+After creating a [Serverless endpoint](overview-7.md), you can start sending HTTP requests to submit jobs and retrieve results:
+
+```
+curl -X POST https://api.runpod.ai/v2/ENDPOINT_ID/runsync \
+     -H "authorization: Bearer RUNPOD_API_KEY" \
+     -H "content-type: application/json" \
+     -d '{ "input": {  "prompt": "Hello, world!" }}'
+```
+
+{% hint style="warning" %}
+This guide is for . If you’re building a , the request structure and endpoints depend on how you define your HTTP servers.
+{% endhint %}
+
+## How requests work <a href="#how-requests-work" id="how-requests-work"></a>
+
+A **job** is a unit of work containing the input data from the request, packaged for processing by your [workers](overview-6.md). If no worker is immediately available, the job is queued. Once a worker is available, the job is processed using your worker’s [handler function](overview-5.md).
+
+## Sync vs. async <a href="#sync-vs-async" id="sync-vs-async"></a>
+
+* `/runsync` submits a **synchronous** job.
+  * Client waits for the job to complete before returning the result.
+  * Results are available for 1 minute (5 minutes max).
+  * Ideal for quick responses and interactive applications.
+* `/run` submits an **asynchronous** job.
+  * The job processes in the background; retrieve results via `/status`.
+  * Results are available for 30 minutes after completion.
+  * Ideal for long-running tasks and batch processing.
+
+## Request input structure <a href="#request-input-structure" id="request-input-structure"></a>
+
+When submitting a job with `/runsync` or `/run`, your request must include a JSON object with the key `input` containing the parameters required by your worker’s [handler function](overview-5.md):
+
+```
+{
+  "input": {
+    "prompt": "Your input here"
+  }
+}
+```
+
+The exact parameters depend on your specific worker implementation. Check your worker’s documentation for required and optional parameters.
+
+## Send requests from the console <a href="#send-requests-from-the-console" id="send-requests-from-the-console"></a>
+
+The quickest way to test your endpoint is in the Runpod console. Navigate to <a href="https://www.console.runpod.io/serverless" target="_blank">Serverless</a>, select your endpoint, and click the **Requests** tab.  Modify the default test request as needed, then click **Run**. On first execution, workers need to initialize, which may take a moment.
+
+## Operation overview <a href="#operation-overview" id="operation-overview"></a>
+
+Queue-based endpoints support these operations for job lifecycle management:
+
+| Operation      | Method | Description                                                       |
+| -------------- | ------ | ----------------------------------------------------------------- |
+| `/runsync`     | POST   | Submit a synchronous job and wait for complete results.           |
+| `/run`         | POST   | Submit an asynchronous job that processes in the background.      |
+| `/status`      | GET    | Check status, execution details, and results of a submitted job.  |
+| `/stream`      | GET    | Receive incremental results as they become available.             |
+| `/cancel`      | POST   | Stop a job in progress or waiting in the queue.                   |
+| `/retry`       | POST   | Requeue a failed or timed-out job with the same job ID and input. |
+| `/purge-queue` | POST   | Clear all pending jobs from the queue.                            |
+| `/health`      | GET    | Monitor endpoint status, including worker and job statistics.     |
+
+See the [operation reference](operation-reference.md) for detailed examples using cURL and the Runpod SDK.
+
+{% hint style="success" %}
+For custom API paths, use [load balancing endpoints](overview-9.md).
+{% endhint %}
+
+## Advanced options <a href="#advanced-options" id="advanced-options"></a>
+
+Beyond the required `input` object, you can include optional top-level parameters for additional functionality.
+
+### Webhook notifications <a href="#webhook-notifications" id="webhook-notifications"></a>
+
+Receive notifications when jobs complete by specifying a webhook URL:
+
+```
+{
+  "input": { "prompt": "Your input here" },
+  "webhook": "https://your-webhook-url.com"
+}
+```
+
+Your webhook should return a `200` status code. If the call fails, Runpod retries up to 2 more times with a 10-second delay.
+
+### Execution policies <a href="#execution-policies" id="execution-policies"></a>
+
+Control job execution behavior with custom policies:
+
+```
+{
+  "input": { "prompt": "Your input here" },
+  "policy": {
+    "executionTimeout": 900000,
+    "lowPriority": false,
+    "ttl": 3600000
+  }
+}
+```
+
+| Option             | Description                                      | Default             | Constraints            |
+| ------------------ | ------------------------------------------------ | ------------------- | ---------------------- |
+| `executionTimeout` | Maximum time a job can run while being processed | 600000 (10 minutes) | Min 5 sec, max 7 days  |
+| `lowPriority`      | When true, job won’t trigger worker scaling      | false               | -                      |
+| `ttl`              | Total lifespan of the job before deletion        | 86400000 (24 hours) | Min 10 sec, max 7 days |
+
+{% hint style="info" %}
+Setting `executionTimeout` in a request overrides the default endpoint setting for that specific job only.
+{% endhint %}
+
+#### TTL vs. execution timeout <a href="#ttl-vs-execution-timeout" id="ttl-vs-execution-timeout"></a>
+
+* **`ttl`**: Total lifespan of the job. Timer starts when submitted and covers queue time, execution time, and everything in between. When TTL expires, the job is deleted regardless of state.
+* **`executionTimeout`**: Maximum time the job can actively run once a worker picks it up. Only enforced during execution.
+
+{% hint style="warning" %}
+TTL is a hard limit. If TTL expires while a job is running, the job is immediately removed and status checks return 404, even if the job would have completed successfully.
+{% endhint %}
+
+#### Long-running jobs <a href="#long-running-jobs" id="long-running-jobs"></a>
+
+For jobs that need to run longer than the default 24-hour TTL:
+
+1. Set `executionTimeout` to your desired maximum runtime.
+2. Set `ttl` to cover **both expected queue time and execution time**.
+
+```
+{
+  "input": { "prompt": "Long running task" },
+  "policy": {
+    "executionTimeout": 172800000,
+    "ttl": 259200000
+  }
+}
+```
+
+This allows up to 48 hours of active runtime with 72 hours total lifespan (24 hours headroom for queue time).
+
+{% hint style="warning" %}
+Both `ttl` and `executionTimeout` have a maximum of 7 days. A job with 7-day TTL that queues for 2 days only has 5 days remaining for execution.
+{% endhint %}
+
+#### Result retention <a href="#result-retention" id="result-retention"></a>
+
+After completion, results are retained for a fixed period separate from TTL:
+
+| Request type      | Retention period |
+| ----------------- | ---------------- |
+| `/run` (async)    | 30 minutes       |
+| `/runsync` (sync) | 1 minute         |
+
+### S3-compatible storage <a href="#s3-compatible-storage" id="s3-compatible-storage"></a>
+
+Configure S3-compatible storage for endpoints working with large files:
+
+```
+{
+  "input": { "prompt": "Your input here" },
+  "s3Config": {
+    "accessId": "BUCKET_ACCESS_KEY_ID",
+    "accessSecret": "BUCKET_SECRET_ACCESS_KEY",
+    "bucketName": "BUCKET_NAME",
+    "endpointUrl": "BUCKET_ENDPOINT_URL"
+  }
+}
+```
+
+Your worker must contain logic to use this information for storage operations. Works with any S3-compatible provider including MinIO, Backblaze B2, and DigitalOcean Spaces.
+
+## Rate limits <a href="#rate-limits" id="rate-limits"></a>
+
+Runpod enforces rate limits per endpoint and operation:
+
+| Operation      | Method | Rate limit                   | Concurrent limit |
+| -------------- | ------ | ---------------------------- | ---------------- |
+| `/runsync`     | POST   | 2000 requests per 10 seconds | 400 concurrent   |
+| `/run`         | POST   | 1000 requests per 10 seconds | 200 concurrent   |
+| `/status`      | GET    | 2000 requests per 10 seconds | 400 concurrent   |
+| `/stream`      | GET    | 2000 requests per 10 seconds | 400 concurrent   |
+| `/cancel`      | POST   | 100 requests per 10 seconds  | 20 concurrent    |
+| `/purge-queue` | POST   | 2 requests per 10 seconds    | N/A              |
+| `/openai/*`    | POST   | 2000 requests per 10 seconds | 400 concurrent   |
+| `/requests`    | GET    | 10 requests per 10 seconds   | 2 concurrent     |
+
+### Dynamic rate limiting <a href="#dynamic-rate-limiting" id="dynamic-rate-limiting"></a>
+
+Rate limits scale with your endpoint’s worker count. The system uses whichever is higher between:
+
+1. **Base limit**: Fixed rate limit per user per endpoint (shown above).
+2. **Worker-based limit**: `number_of_running_workers × requests_per_worker`.
+
+Requests exceeding the effective limit return `429 (Too Many Requests)`.
+
+### Handle rate limits in your client <a href="#handle-rate-limits-in-your-client" id="handle-rate-limits-in-your-client"></a>
+
+Rate limits apply to each endpoint for each user. All of your processes that call the same endpoint with the same API key share one limit. Build your client to expect 429 responses and to keep its request rate below the limits in the table:
+
+* Retry 429 responses with exponential backoff and random jitter, and cap the number of retries.
+* Limit how many requests your client has open at once. Each `/runsync` request stays open until the job finishes or the wait time expires. A burst of slow jobs can reach the concurrent limit well before the request rate limit. Use a bounded worker pool or semaphore rather than sending every request at once.
+* Poll `/status` at a measured interval that grows the longer a job runs, rather than in a tight loop. For jobs that take more than a few seconds, use [webhook notifications](send-api-requests.md#webhook-notifications) instead of polling, or `/stream` for incremental results.
+* Avoid calling `/requests` and `/purge-queue` from automated loops. Their limits are much lower than the job submission limits.
+
+Retrying `/run` or `/runsync` after a network timeout or `5xx` error can create a duplicate job because the first request may have been queued before the connection failed. A duplicate job runs and is billed separately. When `/run` returns a job ID, track the job with `/status` instead of resubmitting it, and use [`/retry`](operation-reference.md) to requeue a job that failed or timed out. The following example submits a job with `/run`, retries 429 responses with backoff, and polls `/status` with a growing interval. It requires the `requests` package and the `RUNPOD_API_KEY` and `ENDPOINT_ID` environment variables.
+
+```
+import os
+import random
+import time
+
+import requests
+
+BASE_URL = f"https://api.runpod.ai/v2/{os.environ['ENDPOINT_ID']}"
+HEADERS = {"Authorization": f"Bearer {os.environ['RUNPOD_API_KEY']}"}
+MAX_RETRIES = 5
+
+
+def call(method, path, **kwargs):
+    """Send a request, retrying only when the endpoint rate-limits it."""
+    for attempt in range(MAX_RETRIES):
+        response = requests.request(method, f"{BASE_URL}{path}", headers=HEADERS, timeout=30, **kwargs)
+        if response.status_code != 429:
+            response.raise_for_status()
+            return response.json()
+        # Back off exponentially. Jitter spreads out parallel clients.
+        time.sleep(2**attempt + random.uniform(0, 1))
+    raise RuntimeError(f"{path} was rate-limited {MAX_RETRIES} times")
+
+
+job = call("POST", "/run", json={"input": {"prompt": "Hello, world!"}})
+
+interval = 1
+while True:
+    status = call("GET", f"/status/{job['id']}")
+    if status["status"] in ("COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT"):
+        break
+    time.sleep(interval)
+    interval = min(interval * 2, 30)  # Poll less often the longer the job runs.
+
+print(status)
+```
+
+To manage Runpod resources such as Pods and endpoint configurations, use the [REST API v2](https://docs.runpod.io/api-reference-v2/overview). It has its own per-user limits and reports your remaining quota in response headers. See [API v2 rate limits](https://docs.runpod.io/api-reference-v2/rate-limits).
+
+## Error handling <a href="#error-handling" id="error-handling"></a>
+
+Common errors and solutions:
+
+| HTTP Status | Meaning               | Solution                                          |
+| ----------- | --------------------- | ------------------------------------------------- |
+| 400         | Bad Request           | Check your request format and parameters          |
+| 401         | Unauthorized          | Verify your API key is correct and has permission |
+| 404         | Not Found             | Check your endpoint ID                            |
+| 429         | Too Many Requests     | Implement backoff and retry logic                 |
+| 500         | Internal Server Error | Check endpoint logs; worker may have crashed      |
+
+| Issue              | Possible Causes                           | Solutions                                                    |
+| ------------------ | ----------------------------------------- | ------------------------------------------------------------ |
+| Job stuck in queue | No available workers, max workers reached | Increase max workers, check endpoint health                  |
+| Timeout errors     | Job takes longer than execution timeout   | Increase timeout in job policy, optimize processing          |
+| Failed jobs        | Worker errors, input validation issues    | Check [endpoint logs](monitor-logs.md), verify input         |
+| Missing results    | Results expired                           | Retrieve within expiration window (30 min async, 1 min sync) |
+
+See [error handling](overview-5.md#error-handling) for implementation details.Last modified on October 19, 2026<a href="https://github.com/runpod/docs/edit/main/serverless/endpoints/send-requests.mdx" target="_blank">Suggest edits</a><a href="https://github.com/runpod/docs/issues/new?title=Issue%20on%20docs&amp;body=Path:%20/serverless/endpoints/send-requests" target="_blank">Raise issue</a>

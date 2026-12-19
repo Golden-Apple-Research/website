@@ -1,0 +1,519 @@
+---
+description: >-
+  Build and deploy your Flash app for production serving. Review setup,
+  configuration, deployment, and usage guidance for Runpod Flash.
+---
+
+# Deploy Flash apps to Runpod
+
+{% hint style="warning" %}
+Flash is now part of the [Runpod SDK](https://docs.runpod.io/sdk/overview). This page documents the standalone `runpod-flash` package, which stops getting fixes and updates after its [deprecation date](overview.md). For new projects, use the [Runpod SDK](https://docs.runpod.io/sdk/overview). To see how Flash commands and imports map to the SDK, see [Migrating from Flash](https://docs.runpod.io/sdk/migrate-from-flash).
+{% endhint %}
+
+When you’re satisfied with your endpoint functions and ready to move to production, use `flash deploy` to build and deploy your Flash application:
+
+```
+flash deploy
+
+# If using uv:
+uv run flash deploy
+```
+
+{% hint style="info" %}
+The Flash CLI manages endpoint and app lifecycle operations: `deploy`, `undeploy`, `update`, and creating or deleting apps and environments. If you call these methods directly from the SDK, Flash raises a `FlashUsageError` that names the equivalent `flash` command. Routing lifecycle changes through the CLI keeps the build and manifest pipeline aligned with Flash’s local state tracking. Direct SDK calls bypass that orchestration and can leave deployments in an inconsistent state.
+{% endhint %}
+
+This command performs the following steps:
+
+1. **Build**: Packages your code, dependencies, and manifest.
+2. **Upload**: Sends the artifact to Runpod’s storage.
+3. **Provision**: Creates or updates Serverless endpoints.
+4. **Configure**: Sets up environment variables and service discovery.
+
+When you deploy updates to an existing application, Flash automatically triggers a rolling release if your source code has changed. Flash computes a fingerprint of your source files during build, so code-only changes (without resource configuration changes) still result in updated endpoints.
+
+### Deployment architecture <a href="#deployment-architecture" id="deployment-architecture"></a>
+
+Flash deploys your application as multiple independent Serverless endpoints. Each endpoint configuration in your worker files becomes a separate endpoint. **How Flash deployments work:**
+
+* **One Endpoint class = one Serverless endpoint**: Each unique endpoint configuration (defined by its `name` parameter) creates a separate Serverless endpoint with its own URL.
+* **Call any endpoint**: After deployment, you can call whichever endpoint you need—`lb_worker` for API requests, `gpu_worker` for GPU tasks, `cpu_worker` for CPU tasks.
+* [Load balancing endpoints](create-endpoints.md#load-balanced-endpoints): Create HTTP APIs with custom routes using `.get()`, `.post()`, etc. decorators.
+* [Queue-based endpoints](create-endpoints.md#queue-based-endpoints): Run compute tasks using the `/runsync` or `/run` routes.
+* **Inter-endpoint communication**: Endpoints can call each other’s functions when needed, using the Runpod GraphQL service for discovery.
+
+### Deploy to a specific environment <a href="#deploy-to-a-specific-environment" id="deploy-to-a-specific-environment"></a>
+
+Flash organizes deployments using [apps and environments](apps-and-environments-1.md). Deploy to a specific environment using the `--env` flag:
+
+```
+# Deploy to staging
+flash deploy --env staging
+
+# Deploy to production
+flash deploy --env production
+
+# If using uv:
+uv run flash deploy --env staging
+uv run flash deploy --env production
+```
+
+If the app doesn’t exist, Flash creates it along with the target environment. If only the environment doesn’t exist, Flash creates it within the existing app.
+
+### Post-deployment <a href="#post-deployment" id="post-deployment"></a>
+
+After a successful deployment, Flash displays all deployed endpoints grouped by type:
+
+```
+✓ Deployment Complete
+
+Load-balanced endpoints:
+  https://abc123xyz.api.runpod.ai  (lb_worker)
+    POST   /process
+    GET    /health
+
+  Try it:
+    curl -X POST https://abc123xyz.api.runpod.ai/process \
+        -H "Content-Type: application/json" \
+        -H "Authorization: Bearer $RUNPOD_API_KEY" \
+        -d '{"input_data": {"message": "Hello from Flash"}}'
+
+Queue-based endpoints:
+  https://api.runpod.ai/v2/def456xyz  (gpu_worker)
+  https://api.runpod.ai/v2/ghi789xyz  (cpu_worker)
+
+  Try it:
+    curl -X POST https://api.runpod.ai/v2/def456xyz/runsync \
+        -H "Content-Type: application/json" \
+        -H "Authorization: Bearer $RUNPOD_API_KEY" \
+        -d '{"input": {"input_data": {"message": "Hello from the GPU"}}}'
+```
+
+Each endpoint is independent with its own URL and authentication.
+
+<details>
+
+<summary>Understanding endpoint architecture</summary>
+
+The relationship between endpoint configurations and deployed endpoints differs between load-balanced and queue-based endpoints:
+
+### Queue-based endpoints (one function per endpoint) <a href="#queue-based-endpoints-one-function-per-endpoint" id="queue-based-endpoints-one-function-per-endpoint"></a>
+
+For queue-based endpoints, each `@Endpoint` function must have its own unique name:
+
+```
+from runpod_flash import Endpoint, GpuType
+
+# Each function needs its own endpoint name
+@Endpoint(
+    name="run-model",
+    gpu=GpuType.NVIDIA_A100_80GB_PCIe,
+    dependencies=["torch"]
+)
+def run_model(input: dict): ...
+
+@Endpoint(
+    name="preprocess",
+    gpu=GpuType.NVIDIA_A100_80GB_PCIe,
+    dependencies=["transformers"]
+)
+def preprocess(data: dict): ...
+```
+
+This creates two separate Serverless endpoints:
+
+* `https://api.runpod.ai/v2/abc123xyz` (run-model)
+* `https://api.runpod.ai/v2/def456xyz` (preprocess)
+
+**Calling queue-based endpoints:**
+
+```
+# Call run_model endpoint (synchronous):
+curl -X POST https://api.runpod.ai/v2/abc123xyz/runsync \
+    -H "Authorization: Bearer $RUNPOD_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"input": {"your": "data"}}'
+
+# Or call asynchronously with /run:
+curl -X POST https://api.runpod.ai/v2/abc123xyz/run \
+    -H "Authorization: Bearer $RUNPOD_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"input": {"your": "data"}}'
+```
+
+{% hint style="warning" %}
+For deployed queue-based endpoints, you must use **one function per endpoint name**. Each function creates its own Serverless endpoint. Do not create multiple `@Endpoint` functions with the same `name` when building Flash apps.
+{% endhint %}
+
+### Load-balanced endpoints (multiple routes per endpoint) <a href="#load-balanced-endpoints-multiple-routes-per-endpoint" id="load-balanced-endpoints-multiple-routes-per-endpoint"></a>
+
+For load-balanced endpoints, you can define multiple HTTP routes on a single endpoint:
+
+```
+from runpod_flash import Endpoint
+
+api = Endpoint(name="api", cpu="cpu5c-4-8", workers=(1, 5))
+
+# Multiple routes on a single Serverless endpoint:
+@api.post("/generate")
+def generate_text(prompt: str): ...
+
+@api.post("/translate")
+def translate_text(text: str): ...
+
+@api.get("/health")
+def health_check(): ...
+```
+
+This creates:
+
+* **One Serverless endpoint**: `https://abc123xyz.api.runpod.ai` (named “api”)
+* **Three HTTP routes**: `POST /generate`, `POST /translate`, `GET /health`
+
+**Calling load-balanced endpoints:**
+
+```
+# Call the /generate route:
+curl -X POST https://abc123xyz.api.runpod.ai/generate \
+    -H "Authorization: Bearer $RUNPOD_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"prompt": "hello"}'
+
+# Call the /health route (same endpoint URL):
+curl -X GET https://abc123xyz.api.runpod.ai/health \
+    -H "Authorization: Bearer $RUNPOD_API_KEY"
+```
+
+</details>
+
+## Preview before deploying <a href="#preview-before-deploying" id="preview-before-deploying"></a>
+
+You can test your deployment locally using Docker before pushing to production using the `--preview` flag:
+
+```
+flash deploy --preview
+
+# If using uv:
+uv run flash deploy --preview
+```
+
+This command:
+
+1. Builds your project (creates the deployment artifact and manifest).
+2. Creates a Docker network for inter-container communication.
+3. Starts one container per endpoint configuration (`lb_worker`, `gpu_worker`, `cpu_worker`, etc.).
+4. Exposes all endpoints for local testing.
+
+Press `Ctrl+C` to stop the preview environment.
+
+## Managing deployment size <a href="#managing-deployment-size" id="managing-deployment-size"></a>
+
+Runpod Serverless has a **1.5GB deployment limit**. Flash automatically excludes packages that are pre-installed in the base image:
+
+* `torch`, `torchvision`, `torchaudio`
+* `numpy`, `triton`
+
+If your deployment still exceeds the limit, use the `--exclude` flag to skip additional packages:
+
+```
+flash deploy --exclude scipy,pandas
+
+# If using uv:
+uv run flash deploy --exclude scipy,pandas
+```
+
+### Base image packages <a href="#base-image-packages" id="base-image-packages"></a>
+
+| Configuration type | Base image      | Auto-excluded packages                                  |
+| ------------------ | --------------- | ------------------------------------------------------- |
+| GPU (`gpu=`)       | PyTorch base    | `torch`, `torchvision`, `torchaudio`, `numpy`, `triton` |
+| CPU (`cpu=`)       | Python slim     | `torch`, `torchvision`, `torchaudio`, `numpy`, `triton` |
+| Load-balanced      | Same as GPU/CPU | Same as GPU/CPU                                         |
+
+{% hint style="success" %}
+Check the <a href="https://github.com/runpod-workers/flash" target="_blank">Flash worker repository</a> for current base images and pre-installed packages.
+{% endhint %}
+
+## Build process <a href="#build-process" id="build-process"></a>
+
+When you run `flash deploy` (or `flash build`), Flash:
+
+1. **Discovers** all `@Endpoint` decorated functions.
+2. **Groups** functions by their endpoint name.
+3. **Generates** handler files for each endpoint.
+4. **Creates** a `flash_manifest.json` file for service discovery.
+5. **Installs** dependencies with Linux x86\_64 compatibility.
+6. **Packages** everything into `.flash/artifact.tar.gz`.
+
+### Build artifacts <a href="#build-artifacts" id="build-artifacts"></a>
+
+After building, these artifacts are created in the `.flash/` directory:
+
+| Artifact                     | Description                                    |
+| ---------------------------- | ---------------------------------------------- |
+| `.flash/artifact.tar.gz`     | Deployment package                             |
+| `.flash/flash_manifest.json` | Service discovery configuration                |
+| `.flash/.build/`             | Temporary build directory (removed by default) |
+
+## What gets deployed <a href="#what-gets-deployed" id="what-gets-deployed"></a>
+
+When you deploy a Flash app, you’re deploying a **build artifact** (tarball) onto pre-built Flash Docker images. This architecture is similar to AWS Lambda layers: the base runtime is pre-built, and your code and dependencies are layered on top.
+
+### The build artifact <a href="#the-build-artifact" id="the-build-artifact"></a>
+
+The `.flash/artifact.tar.gz` file (max 1.5 GB) contains: artifact.tar.gzlb\_worker.pygpu\_worker.pycpu\_worker.pyflash\_manifest.jsonrequirements.txt\[installed dependencies]torchtransformers... Dependencies are installed locally during the build process and bundled into the tarball. They are **not** installed at runtime on endpoints.
+
+### The deployment manifest <a href="#the-deployment-manifest" id="the-deployment-manifest"></a>
+
+The `flash_manifest.json` file is the brain of your deployment. It tells each endpoint:
+
+* Which functions to execute.
+* What Docker image to use.
+* How to configure resources (GPUs, workers, scaling).
+* Environment variables for workers.
+* How to route HTTP requests (for load balancer endpoints).
+
+```
+{
+  "resources": {
+    "lb_worker": {
+      "is_load_balanced": true,
+      "imageName": "runpod/flash-lb-cpu:latest",
+      "workersMin": 1,
+      "functions": [
+        {"name": "process", "module": "lb_worker"},
+        {"name": "health", "module": "lb_worker"}
+      ]
+    },
+    "gpu_worker": {
+      "imageName": "runpod/flash:latest",
+      "gpuIds": "AMPERE_16",
+      "workersMax": 3,
+      "env": {
+        "HF_TOKEN": "your_token",
+        "MODEL_ID": "gpt2"
+      },
+      "functions": [
+        {"name": "gpu_hello", "module": "gpu_worker"}
+      ]
+    },
+    "cpu_worker": {
+      "imageName": "runpod/flash-cpu:latest",
+      "workersMax": 2,
+      "functions": [
+        {"name": "cpu_hello", "module": "cpu_worker"}
+      ]
+    }
+  },
+  "routes": {
+    "lb_worker": {
+      "POST /process": "process",
+      "GET /health": "health"
+    }
+  }
+}
+```
+
+### What gets created on Runpod <a href="#what-gets-created-on-runpod" id="what-gets-created-on-runpod"></a>
+
+For each endpoint configuration in the manifest, Flash creates an independent Serverless endpoint, identified by its `name` parameter.
+
+### Cross-endpoint communication <a href="#cross-endpoint-communication" id="cross-endpoint-communication"></a>
+
+When one endpoint needs to call a function on another endpoint:
+
+1. **Manifest lookup**: The calling endpoint checks `flash_manifest.json` for function-to-resource mapping.
+2. **Service discovery**: It queries the state manager (Runpod GraphQL API) for target endpoint URL.
+3. **Direct call**: It makes an HTTP request directly to the target endpoint.
+4. **Response**: The target endpoint executes the function and returns the result.
+
+Each endpoint maintains its own connection to the state manager, querying for peer endpoint URLs as needed and caching results for 300 seconds to minimize API calls.
+
+#### Calling another endpoint from your code <a href="#calling-another-endpoint-from-your-code" id="calling-another-endpoint-from-your-code"></a>
+
+To call one endpoint from another, import the target endpoint function **inside** your function body. Flash automatically detects these imports and generates the necessary dispatch stubs. For example, if you have a GPU worker for inference:
+
+{% code title="gpu_worker.py" %}
+```
+from runpod_flash import Endpoint, GpuType
+
+@Endpoint(
+    name="gpu-inference",
+    gpu=GpuType.NVIDIA_GEFORCE_RTX_4090,
+    dependencies=["torch"]
+)
+async def gpu_inference(payload: dict) -> dict:
+    import torch
+    # GPU inference logic
+    return {"result": "processed"}
+```
+{% endcode %}
+
+You can call it from a CPU-based pipeline endpoint:
+
+{% code title="cpu_worker.py" %}
+```
+from runpod_flash import Endpoint
+
+@Endpoint(name="pipeline", cpu="cpu5c-4-8")
+async def classify(text: str) -> dict:
+    # Import the GPU endpoint inside the function body
+    from gpu_worker import gpu_inference
+
+    # Flash routes this call to the gpu-inference endpoint
+    result = await gpu_inference({"text": text})
+    return {"classification": result}
+```
+{% endcode %}
+
+## Call deployed endpoints from scripts <a href="#call-deployed-endpoints-from-scripts" id="call-deployed-endpoints-from-scripts"></a>
+
+After deploying your Flash app, you can call your `@Endpoint` functions directly from Python scripts. Flash automatically resolves the app context from your project structure, so in most cases you can run scripts without any additional configuration.
+
+### How it works <a href="#how-it-works" id="how-it-works"></a>
+
+When you run a script that calls an `@Endpoint` function, Flash:
+
+1. Detects the app context from the project directory structure.
+2. Looks up the deployed endpoint by name within the resolved app and environment.
+3. Routes the request to that endpoint using Flash’s sentinel service.
+4. Returns the result to your script.
+
+This lets you reuse the same `@Endpoint` function definitions to interact with deployed endpoints without modifying your code.
+
+### Example: calling within the same script <a href="#example-calling-within-the-same-script" id="example-calling-within-the-same-script"></a>
+
+The simplest approach is to call the endpoint directly in the same file where it’s defined:
+
+```
+# gpu_worker.py
+import asyncio
+from runpod_flash import Endpoint, GpuType
+
+@Endpoint(
+    name="inference",
+    gpu=GpuType.NVIDIA_GEFORCE_RTX_4090,
+    dependencies=["torch"]
+)
+async def run_inference(data: dict) -> dict:
+    import torch
+    # Inference logic
+    return {"result": "processed"}
+
+async def main():
+    result = await run_inference({"input": "data"})
+    print(result)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+Run the script:
+
+```
+python gpu_worker.py
+```
+
+### Example: importing from another script <a href="#example-importing-from-another-script" id="example-importing-from-another-script"></a>
+
+You can also import and call endpoints from a separate script:
+
+```
+# call_inference.py
+import asyncio
+from gpu_worker import run_inference
+
+async def main():
+    # Flash resolves the app context automatically
+    result = await run_inference({"input": "data"})
+    print(result)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+Run the script:
+
+```
+python call_inference.py
+```
+
+### Override the resolved context <a href="#override-the-resolved-context" id="override-the-resolved-context"></a>
+
+Flash resolves the app name from your project’s directory structure. Use `FLASH_APP` and `FLASH_ENV` environment variables to override this automatic resolution when needed. A common use case is when you move a script to a different directory. Since the resolved app name depends on the directory location, moving the script changes the resolved context. To continue targeting the original app, set `FLASH_APP` explicitly:
+
+```
+FLASH_APP=my-app python call_inference.py
+```
+
+You can also override the environment:
+
+```
+FLASH_APP=my-app FLASH_ENV=production python call_inference.py
+```
+
+### Endpoint not found <a href="#endpoint-not-found" id="endpoint-not-found"></a>
+
+If no endpoint with that name is deployed in the resolved app and environment, Flash raises an error:
+
+```
+RuntimeError: endpoint 'inference' not found in app 'my-app' environment 'production'. deploy it first with 'flash deploy'.
+```
+
+Deploy the app with `flash deploy`, or set `FLASH_APP` and `FLASH_ENV` to target an app you’ve already deployed.
+
+### Automatic context in deployed workers <a href="#automatic-context-in-deployed-workers" id="automatic-context-in-deployed-workers"></a>
+
+When Flash deploys your app, it automatically sets `FLASH_APP` and `FLASH_ENV` environment variables on each worker. This enables cross-endpoint communication within your deployed application without additional configuration.
+
+## Troubleshooting <a href="#troubleshooting" id="troubleshooting"></a>
+
+### No @Endpoint functions found <a href="#no-endpoint-functions-found" id="no-endpoint-functions-found"></a>
+
+If the build process can’t find your endpoint functions:
+
+* Ensure functions are decorated with `@Endpoint(...)`.
+* Check that Python files aren’t excluded by `.gitignore` or Flash’s [built-in ignore patterns](cli/build.md#built-in-ignore-patterns).
+* Verify decorator syntax is correct.
+
+### Deployment size limit exceeded <a href="#deployment-size-limit-exceeded" id="deployment-size-limit-exceeded"></a>
+
+Base image packages are auto-excluded. If your deployment still exceeds 1.5GB, use `--exclude` to skip additional packages:
+
+```
+flash deploy --exclude scipy,pandas
+```
+
+### Authentication errors <a href="#authentication-errors" id="authentication-errors"></a>
+
+Verify your API key is set correctly:
+
+```
+echo $RUNPOD_API_KEY
+```
+
+If not set, add it to your `.env` file or export it:
+
+```
+export RUNPOD_API_KEY=your_api_key_here
+```
+
+### Import errors in endpoint functions <a href="#import-errors-in-endpoint-functions" id="import-errors-in-endpoint-functions"></a>
+
+Import packages inside the endpoint function, not at the top of the file:
+
+```
+@Endpoint(name="fetch-data", gpu=GpuGroup.ANY, dependencies=["requests"])
+def fetch_data(url):
+    import requests  # Import here
+    return requests.get(url).json()
+```
+
+## Next steps <a href="#next-steps" id="next-steps"></a>
+
+* [Learn about apps and environments](apps-and-environments-1.md) for managing deployments.
+* [View the CLI reference](cli/cli-overview.md) for all available commands.
+* [Configure hardware resources](endpoint-parameters.md) for your endpoints.
+* [Monitor and troubleshoot](troubleshooting.md) your deployments.
+
+Last modified on November 1, 2026<a href="https://github.com/runpod/docs/edit/main/flash/apps/deploy-apps.mdx" target="_blank">Suggest edits</a><a href="https://github.com/runpod/docs/issues/new?title=Issue%20on%20docs&amp;body=Path:%20/flash/apps/deploy-apps" target="_blank">Raise issue</a>
