@@ -58,7 +58,6 @@ site:
       key: section-group-2
       title: Benchmarks
       icon: chart-line-up
-      draft: true
       children:
         - type: section
           key: section-4
