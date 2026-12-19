@@ -158,6 +158,19 @@ site:
                   default: true
                   content:
                     directory: ./modal/documentation
+            - type: section
+              key: section-13
+              title: Runpod
+              path: runpod
+              children:
+                - type: space
+                  key: space-13
+                  title: Runpod
+                  path: documentation
+                  default: true
+                  draft: true
+                  content:
+                    directory: ./runpod/documentation
         - type: section-group
           key: section-group-8
           title: LLM Finetuning
