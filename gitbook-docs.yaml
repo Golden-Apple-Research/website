@@ -104,6 +104,11 @@ site:
           title: Kubernetes
           draft: true
           children: []
+        - type: section-group
+          key: section-group-6
+          title: Operator
+          draft: true
+          children: []
     - type: section-group
       key: section-group-2
       title: Benchmarks
