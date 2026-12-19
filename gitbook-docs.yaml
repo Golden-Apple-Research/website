@@ -52,4 +52,17 @@ site:
       title: Benchmarks
       icon: chart-line-up
       draft: true
-      children: []
+      children:
+        - type: section
+          key: section-4
+          title: Demos
+          path: demos
+          children:
+            - type: space
+              key: space-4
+              title: Demos
+              path: demos
+              default: true
+              draft: true
+              content:
+                directory: ./demos
