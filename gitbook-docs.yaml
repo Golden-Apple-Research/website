@@ -109,7 +109,6 @@ site:
                   title: Operator
                   path: operator
                   default: true
-                  draft: true
                   content:
                     directory: ./operator
             - type: section
