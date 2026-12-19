@@ -192,6 +192,12 @@ site:
               description: Verstaendliches Paper, dass Auswirkungen unterschiedlicher Reward Modelle in verschiedenen Trainingszenarien aufgreift. Mit praktischen Beispielen.
               url: https://arxiv.org/html/2609.20807v1
               draft: true
+            - type: external-link
+              key: external-link-3
+              title: Build a Large Language Model (From Scratch)
+              description: If you want to understand LLMs beyond API calls, the best way is to build one from the ground up. Build a Large Language Model (From Scratch) walks through text embedding, attention, GPT-style model architecture components, pretraining, and finetuning in P
+              url: https://sebastianraschka.com/llms-from-scratch/
+              draft: true
     - type: section-group
       key: section-group-2
       title: Benchmarks
