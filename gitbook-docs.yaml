@@ -47,3 +47,9 @@ site:
               content:
                 directory: ./golden-apple-infra/product-docs
                 language: de
+    - type: section-group
+      key: section-group-2
+      title: Benchmarks
+      icon: chart-line-up
+      draft: true
+      children: []
