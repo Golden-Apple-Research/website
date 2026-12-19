@@ -155,6 +155,7 @@ site:
                   title: Modal
                   path: documentation
                   default: true
+                  draft: true
                   content:
                     directory: ./modal/documentation
             - type: section
