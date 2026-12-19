@@ -57,6 +57,8 @@ site:
           key: section-4
           title: Demos
           path: demos
+          description: ""
+          icon: binary
           children:
             - type: space
               key: space-4
