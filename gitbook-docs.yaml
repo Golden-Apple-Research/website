@@ -79,6 +79,13 @@ site:
                   default: true
                   content:
                     directory: ./kagent/documentation
+                - type: space
+                  key: space-11
+                  title: Kagent
+                  path: kagent
+                  draft: true
+                  content:
+                    directory: ./kagent/documentation
         - type: section-group
           key: section-group-4
           title: Agent Harness
