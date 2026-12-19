@@ -167,7 +167,6 @@ site:
                   title: Runpod
                   path: documentation
                   default: true
-                  draft: true
                   content:
                     directory: ./runpod/documentation
         - type: section-group
