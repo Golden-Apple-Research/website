@@ -65,7 +65,6 @@ site:
                   title: Agent Gateway
                   path: documentation
                   default: true
-                  draft: true
                   content:
                     directory: ./agent-gateway/documentation
             - type: section
