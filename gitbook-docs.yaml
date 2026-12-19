@@ -180,6 +180,12 @@ site:
                   default: true
                   content:
                     directory: ./unsloth-basics/documentation
+            - type: external-link
+              key: external-link-1
+              title: Reinforcement Learning from Human Feedback
+              description: "Umfangreiches Open Source Buch mit praktischen Code Beeispielen in einem gh repository. Von "
+              url: https://rlhfbook.com/
+              draft: true
     - type: section-group
       key: section-group-2
       title: Benchmarks
