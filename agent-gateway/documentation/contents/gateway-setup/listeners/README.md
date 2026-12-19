@@ -1,0 +1,7 @@
+# Listeners
+
+Configure HTTP, HTTPS, and TCP listeners on your agentgateway proxy.
+
+<table data-column-title-hidden data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>Listener overview</strong></td><td>Learn about agentgateway listeners and how to configure them for different protocols.</td><td><a href="listener-overview.md">listener-overview.md</a></td></tr><tr><td><strong>HTTP</strong></td><td>Create an HTTP listener on your gateway proxy to serve HTTPRoutes.</td><td><a href="http.md">http.md</a></td></tr><tr><td><strong>HTTPS</strong></td><td>Create an HTTPS listener on your gateway proxy to terminate TLS traffic.</td><td><a href="https.md">https.md</a></td></tr><tr><td><strong>mTLS (FrontendTLS)</strong></td><td>Configure mutual TLS for secure client connections to your agentgateway proxy.</td><td><a href="mtls-frontendtls.md">mtls-frontendtls.md</a></td></tr><tr><td><strong>TCP</strong></td><td>Create a TCP listener on your gateway proxy to route TCP traffic.</td><td><a href="tcp.md">tcp.md</a></td></tr><tr><td><strong>Additional TLS settings</strong></td><td>Configure advanced TLS settings such as cipher suites and protocol versions for listeners.</td><td><a href="additional-tls-settings.md">additional-tls-settings.md</a></td></tr></tbody></table>
+
+[Set up an agentgateway proxy](../set-up-an-agentgateway-proxy.md)[Customize the gateway](../customize-the-gateway/)

@@ -1,0 +1,9 @@
+# Integrations
+
+Integrate and connect with third-party tools and platforms.
+
+Extend agentgateway capabilities by integrating with external tools and platforms for observability, authentication, and more.
+
+<table data-column-title-hidden data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>CI/CD</strong></td><td>Deploy and roll out agentgateway configuration from your delivery pipeline.</td><td><a href="/broken/pages/4a851327f5e2879b0861386f1ab3fe233e31c2f1">Broken link</a></td></tr><tr><td><strong>Istio</strong></td><td>Configure Istio service mesh to use agentgateway</td><td><a href="/broken/pages/85412d739963d89683d815424d4a6e899a0cc437">Broken link</a></td></tr><tr><td><strong>LLM</strong></td><td>Connect agentgateway to LLM providers, clients, routers, and observability tools.</td><td><a href="llm/">llm</a></td></tr><tr><td><strong>MCP</strong></td><td>Connect agentgateway to MCP servers and the clients that consume them.</td><td><a href="/broken/pages/35fbb21e4fdaf4ab4e9a47a546b1c5eceb85ff16">Broken link</a></td></tr><tr><td><strong>Web UIs &#x26; agent frameworks</strong></td><td>Integrate agentgateway with popular web interfaces and agent frameworks for enterprise governance</td><td><a href="/broken/pages/e1d190ff81047cc313821160ef909312e5fb45ac">Broken link</a></td></tr><tr><td><strong>Agent runtimes</strong></td><td>Integrate agentgateway with platforms that run and manage AI agents.</td><td><a href="/broken/pages/cfa99ebebb49135a1db30280e1df49df3ac6ae15">Broken link</a></td></tr><tr><td><strong>NetBird Agent Network</strong></td><td>Connect agents securely to agentgateway with NetBird Agent Network.</td><td><a href="/broken/pages/c8f0a0888abc189fb5eb7c8b33b3b50230cecce6">Broken link</a></td></tr></tbody></table>
+
+[Documentation](documentation.md)[Reference](reference.md)

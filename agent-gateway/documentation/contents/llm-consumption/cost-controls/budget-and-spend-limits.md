@@ -1,0 +1,351 @@
+# Budget and spend limits
+
+Verified : Automated tests passed for: Kubernetes resources: The Kubernetes resources on this page were checked against their API schemas. End-to-end run: Every step ran in a fresh test environment and the results were checked.
+
+Control LLM spending by enforcing token budget limits per API key or user.
+
+Advanced patterns for enforcing token budget limits per API key or user.
+
+## About
+
+Budget limits (also known as spend limits or quota management) help you control LLM costs by restricting how many tokens each user or API key can consume within a time window. This prevents runaway spending and ensures fair resource allocation across teams and applications.
+
+This guide focuses on advanced patterns that are not covered in the virtual keys guide, such as per-route budgets, local rate limiting, and cost calculations.
+
+### How budget limits work
+
+Budget limits enforce token consumption quotas using token bucket rate limiting. Each user or API key gets a virtual “budget” measured in tokens rather than requests.
+
+Key concepts:
+
+* **Token bucket**: A virtual bucket that holds a certain number of tokens (your budget)
+* **Token consumption**: Each LLM request consumes tokens based on the input + output token count
+* **Refill interval**: How often the bucket refills (e.g., daily, hourly)
+* **Keying**: How to identify users (by header, JWT claim, or remote address)
+
+The input count that a request debits includes the tokens that the provider read from or wrote to its prompt cache. Anthropic and Amazon Bedrock exclude cached tokens from the count that they report, so a cache-heavy request against those providers debits more than their reported input count. For more information, see [Token usage fields](../metrics-and-logs.md#token-usage-fields).
+
+When a request arrives:
+
+```
+    flowchart TD
+  A[Request arrives] --> B[Validate API key]
+  B --> C[Count against token budget]
+  C --> D{Budget available?}
+  subgraph refill["Budget refills periodically"]
+    D
+  end
+  D -->|Yes| E[Request proceeds]
+  D -->|No| F[Reject with 429]
+  
+```
+
+1. Agentgateway validates the API key (if required)
+2. The request is counted against the user’s token budget
+3. If the budget has tokens available, the request proceeds
+4. If the budget is exhausted, the request is rejected with a 429 status code
+5. The bucket refills at the configured interval
+
+### More considerations
+
+**Evaluation order**: Rate limiting is evaluated _before_ prompt guards (content safety checks). This means that requests rejected by guardrails (403 Forbidden) still consume quota from the user’s token budget. In contrast, authentication (JWT/OPA) is evaluated before rate limiting, so unauthenticated requests do not consume quota.
+
+**Multiple policies**: When multiple AgentgatewayPolicy resources target the same Gateway or HTTPRoute with overlapping `backend.ai` fields, one policy silently overwrites the other based on creation order. Both policies will show `ACCEPTED/ATTACHED` status. To avoid conflicts, use separate policies for different configuration areas (such as one for authentication, one for rate limiting, one for prompt guards).
+
+## Before you begin
+
+Complete the [Virtual key management](virtual-keys.md) guide to:
+
+* Create API keys for users
+* Configure API key authentication
+* Set up token-based rate limiting
+* Configure the rate limit server
+
+## Per-route budget limits
+
+Apply different budgets to different routes, such as higher limits for production and lower limits for development.
+
+1.  Create separate AgentgatewayPolicy resources for each HTTPRoute instead of targeting the Gateway.
+
+    ```yaml
+    apiVersion: agentgateway.dev/v1alpha1
+    kind: AgentgatewayPolicy
+    metadata:
+      name: prod-token-budget
+      namespace: agentgateway-system
+    spec:
+      targetRefs:
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          name: openai-prod
+      traffic:
+        rateLimit:
+          global:
+            domain: token-budgets
+            backendRef:
+              kind: Service
+              name: rate-limit-server
+              namespace: agentgateway-system
+              port: 8081
+            descriptors:
+              - entries:
+                  - name: route
+                    expression: '"prod"'
+                  - name: user_id
+                    expression: 'request.headers["x-user-id"]'
+                unit: Tokens
+    ```
+2.  Configure the rate limit server with nested descriptors for route-specific budgets.
+
+    ```yaml
+    domain: token-budgets
+    descriptors:
+      - key: route
+        value: "prod"
+        descriptors:
+          - key: user_id
+            rate_limit:
+              unit: day
+              requests_per_unit: 200000  # Higher limit for prod
+      - key: route
+        value: "dev"
+        descriptors:
+          - key: user_id
+            rate_limit:
+              unit: day
+              requests_per_unit: 50000  # Lower limit for dev
+    ```
+
+## Local token budget limits
+
+Use local rate limiting instead of global for simpler setups that don’t require shared state across agentgateway instances.
+
+{% hint style="warning" %}
+**Limitations of local rate limiting:**
+
+* The `tokens` field is request count, not LLM token count. With `tokens: 10000`, you get \~10,000 requests, regardless of how many LLM tokens each request consumes. For actual LLM-token-based budgets (e.g., limit users to 100K LLM tokens/day), use global rate limiting with `unit: Tokens` descriptors instead.
+* Limits apply per agentgateway instance. If you have 3 instances and set a 100,000 token limit, each instance enforces 100,000 tokens, for a total of 300,000 tokens across all instances.
+* Local rate limiting only supports `Seconds`, `Minutes`, and `Hours` units. For daily budgets, use global rate limiting instead, which supports day-based limits.
+{% endhint %}
+
+```yaml
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: local-token-budget
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: agentgateway-proxy
+  traffic:
+    rateLimit:
+      local:
+        - tokens: 10000
+          unit: Hours
+```
+
+## Monitor budget usage
+
+Track how much of each user’s budget has been consumed using Prometheus metrics.
+
+1.  Port-forward the agentgateway proxy metrics endpoint.
+
+    ```sh
+    kubectl port-forward deployment/agentgateway-proxy -n agentgateway-system 15020
+    ```
+2.  Query the token usage metric filtered by user.
+
+    ```promql
+    # Total tokens consumed by user over the last 24 hours
+    sum by (user_id) (
+      increase(agentgateway_gen_ai_client_token_usage_sum{gen_ai_token_type="input"}[24h]) +
+      increase(agentgateway_gen_ai_client_token_usage_sum{gen_ai_token_type="output"}[24h])
+    )
+
+    # Percentage of daily budget used
+    (sum by (user_id) (
+      increase(agentgateway_gen_ai_client_token_usage_sum{gen_ai_token_type="input"}[24h]) +
+      increase(agentgateway_gen_ai_client_token_usage_sum{gen_ai_token_type="output"}[24h])
+    ) / 100000) * 100
+    ```
+
+    <div data-gb-custom-block data-tag="hint" data-style="warning" class="hint hint-warning"><p>Do not add the <code>input_cache_read</code> or <code>input_cache_write</code> token types to these queries. The <code>input</code> series already includes the cached tokens, so adding them double counts.</p></div>
+3.  Set up alerts when users approach their budget limits.
+
+    ```yaml
+    groups:
+    - name: budget_alerts
+      rules:
+      - alert: BudgetNearlyExhausted
+        expr: |
+          (sum by (user_id) (
+            rate(agentgateway_gen_ai_client_token_usage_sum{gen_ai_token_type="input"}[24h]) * 86400 +
+            rate(agentgateway_gen_ai_client_token_usage_sum{gen_ai_token_type="output"}[24h]) * 86400
+          ) / 100000) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "User {{ $labels.user_id }} has used over 80% of their daily token budget"
+    ```
+
+## Convert budget to cost
+
+To convert token budgets to dollar amounts, multiply by your provider’s pricing.
+
+For example, with OpenAI GPT-4:
+
+* Input tokens: $30 per 1M tokens
+* Output tokens: $60 per 1M tokens
+
+A 100,000 token budget (assuming 50/50 input/output mix):
+
+```
+cost = (50,000 / 1,000,000 × $30) + (50,000 / 1,000,000 × $60)
+     = $1.50 + $3.00
+     = $4.50 per day
+```
+
+For more information on cost calculation, see the [cost tracking guide](llm-cost-tracking.md).
+
+## Advanced per-key budgets
+
+These examples build on the authentication and global rate limit server from [Virtual keys](virtual-keys.md).
+
+### Tiered budgets based on user type
+
+Provide different budget tiers for free, standard, and premium users.
+
+1.  Add tier metadata to each API key. Store the keys in a ConfigMap, using the `keyHash` of each key. Generate each hash with `printf '%s' '<key>' | sha256sum | awk '{print "sha256:"$1}'`.
+
+    ```yaml
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: llm-api-keys
+      namespace: agentgateway-system
+      labels:
+        agentgateway.dev/apikey: "true"
+    data:
+      alice: |
+        {
+          "keyHash": "sha256:84d589f2439e4d9ff4438aa840e63ffcbf231a87e7fef929f975d2bde03dc78c",
+          "metadata": {
+            "user_id": "alice",
+            "tier": "premium"
+          }
+        }
+      charlie: |
+        {
+          "keyHash": "sha256:d405d9c7afbcc63d8f559bb1cf4d23af148ffd6f8d65ac07cf98fbc1ac546dde",
+          "metadata": {
+            "user_id": "charlie",
+            "tier": "free"
+          }
+        }
+    ```
+2.  Configure rate limiting to use the tier and user\_id from API key metadata.
+
+    ```yaml
+    traffic:
+      rateLimit:
+        global:
+          domain: agentgateway
+          backendRef:
+            kind: Service
+            name: ratelimit
+            namespace: ratelimit
+            port: 8081
+          descriptors:
+            - entries:
+                - name: tier
+                  expression: 'apiKey.tier'
+                - name: user_id
+                  expression: 'apiKey.user_id'
+              unit: Tokens
+    ```
+3.  Configure the rate limit server with tier-based budgets.
+
+    ```yaml
+    domain: agentgateway
+    descriptors:
+      - key: tier
+        value: "free"
+        descriptors:
+          - key: user_id
+            rate_limit:
+              unit: day
+              requests_per_unit: 10000  # 10K tokens/day for free tier
+      - key: tier
+        value: "standard"
+        descriptors:
+          - key: user_id
+            rate_limit:
+              unit: day
+              requests_per_unit: 100000  # 100K tokens/day for standard tier
+      - key: tier
+        value: "premium"
+        descriptors:
+          - key: user_id
+            rate_limit:
+              unit: day
+              requests_per_unit: 500000  # 500K tokens/day for premium tier
+    ```
+
+### Hourly budget limits
+
+Set a smaller budget that refreshes every hour for tighter cost control.
+
+```yaml
+# In the ratelimit-config ConfigMap
+domain: agentgateway
+descriptors:
+  - key: user_id
+    rate_limit:
+      unit: hour
+      requests_per_unit: 10000  # 10,000 tokens per hour
+```
+
+### Multi-tenant virtual keys
+
+Create virtual keys scoped to both user and tenant for multi-tenant applications. Add tenant\_id to the API key metadata.
+
+```yaml
+# In TrafficPolicy
+descriptors:
+  - entries:
+      - name: tenant_id
+        expression: 'apiKey.tenant_id'
+      - name: user_id
+        expression: 'apiKey.user_id'
+    unit: Tokens
+```
+
+```yaml
+# In the ratelimit-config ConfigMap
+domain: agentgateway
+descriptors:
+  - key: tenant_id
+    descriptors:
+      - key: user_id
+        rate_limit:
+          unit: day
+          requests_per_unit: 50000
+```
+
+## Cleanup
+
+You can remove the resources that you created in this guide.
+
+```sh
+kubectl delete AgentgatewayPolicy api-key-auth per-user-metrics -n agentgateway-system --ignore-not-found
+kubectl delete secret llm-api-keys -n agentgateway-system
+kubectl delete httproute openai -n agentgateway-system
+kubectl delete AgentgatewayBackend openai -n agentgateway-system
+```
+
+To remove the rate limit server, follow the [cleanup steps](/broken/pages/852edc15157fab4f75cba702b006df3ff204b196#cleanup) in the global rate limiting guide.
+
+[LLM cost tracking](llm-cost-tracking.md)

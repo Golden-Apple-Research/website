@@ -1,0 +1,7 @@
+# Timeouts
+
+Configure timeouts.
+
+<table data-column-title-hidden data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>About timeouts</strong></td><td>Learn about timeout types and how to configure them for your services.</td><td><a href="about-timeouts.md">about-timeouts.md</a></td></tr><tr><td><strong>Request timeouts</strong></td><td>Configure timeouts for all routes in an HTTPRoute.</td><td><a href="request-timeouts.md">request-timeouts.md</a></td></tr><tr><td><strong>Backend timeouts</strong></td><td>Set connection and response deadlines for a Kubernetes Service or other destination backend.</td><td><a href="backend-timeouts.md">backend-timeouts.md</a></td></tr><tr><td><strong>Response idle timeouts</strong></td><td>Set a response idle timeout to terminate responses where the body stops sending data.</td><td><a href="response-idle-timeouts.md">response-idle-timeouts.md</a></td></tr><tr><td><strong>Idle timeouts</strong></td><td>Set idle timeouts to terminate inactive HTTP/1 connections.</td><td><a href="idle-timeouts.md">idle-timeouts.md</a></td></tr><tr><td><strong>Per-try timeouts</strong></td><td>Set shorter timeouts for individual retry attempts.</td><td><a href="per-try-timeouts.md">per-try-timeouts.md</a></td></tr></tbody></table>
+
+[Retries](../retries/)[Backend health](../backend-health.md)
