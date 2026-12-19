@@ -144,7 +144,6 @@ site:
         - type: section-group
           key: section-group-7
           title: Cloudprovider
-          draft: true
           children:
             - type: section
               key: section-11
