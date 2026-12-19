@@ -186,6 +186,12 @@ site:
               description: "Umfangreiches Open Source Buch mit praktischen Code Beeispielen in einem gh repository. Von "
               url: https://rlhfbook.com/
               draft: true
+            - type: external-link
+              key: external-link-2
+              title: Score Centering Stabilizes Off-policy Reinforcement Learning
+              description: Verstaendliches Paper, dass Auswirkungen unterschiedlicher Reward Modelle in verschiedenen Trainingszenarien aufgreift. Mit praktischen Beispielen.
+              url: https://arxiv.org/html/2609.20807v1
+              draft: true
     - type: section-group
       key: section-group-2
       title: Benchmarks
