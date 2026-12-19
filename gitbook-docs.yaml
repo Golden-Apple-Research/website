@@ -121,7 +121,6 @@ site:
                   title: CNI
                   path: cni
                   default: true
-                  draft: true
                   content:
                     directory: ./cni
             - type: section
