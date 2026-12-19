@@ -145,7 +145,20 @@ site:
           key: section-group-7
           title: Cloudprovider
           draft: true
-          children: []
+          children:
+            - type: section
+              key: section-11
+              title: Modal
+              path: modal
+              children:
+                - type: space
+                  key: space-11
+                  title: Modal
+                  path: documentation
+                  default: true
+                  draft: true
+                  content:
+                    directory: ./modal/documentation
     - type: section-group
       key: section-group-2
       title: Benchmarks
