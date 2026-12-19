@@ -85,7 +85,20 @@ site:
           key: section-group-4
           title: Agent Harness
           draft: true
-          children: []
+          children:
+            - type: section
+              key: section-7
+              title: Pi
+              path: pi
+              children:
+                - type: space
+                  key: space-7
+                  title: Pi
+                  path: documentation
+                  default: true
+                  draft: true
+                  content:
+                    directory: ./pi/documentation
     - type: section-group
       key: section-group-2
       title: Benchmarks
