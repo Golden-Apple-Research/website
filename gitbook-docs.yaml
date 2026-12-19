@@ -83,6 +83,7 @@ site:
                   key: space-11
                   title: Kagent
                   path: kagent
+                  hidden: true
                   draft: true
                   content:
                     directory: ./kagent/documentation
