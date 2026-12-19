@@ -141,6 +141,11 @@ site:
           title: Operator
           draft: true
           children: []
+        - type: section-group
+          key: section-group-7
+          title: Cloudprovider
+          draft: true
+          children: []
     - type: section-group
       key: section-group-2
       title: Benchmarks
