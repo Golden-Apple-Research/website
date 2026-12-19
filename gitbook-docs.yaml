@@ -18,7 +18,7 @@ site:
             directory: ./home/landing-page
     - type: section-group
       key: section-group-1
-      title: docs
+      title: Documentation
       children:
         - type: section
           key: section-1
