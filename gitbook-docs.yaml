@@ -7,7 +7,6 @@ site:
       title: Golden Apple Docs
       path: golden-apple-docs
       description: ""
-      default: true
       children:
         - type: space
           key: space-1
@@ -33,12 +32,13 @@ site:
       key: section-3
       title: Home
       path: home
+      description: ""
+      default: true
       children:
         - type: space
           key: space-3
-          title: Landing Page
+          title: Home
           path: landing-page
           default: true
-          draft: true
           content:
             directory: ./home/landing-page
