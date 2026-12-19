@@ -103,7 +103,20 @@ site:
           key: section-group-5
           title: Kubernetes
           draft: true
-          children: []
+          children:
+            - type: section
+              key: section-8
+              title: Operator
+              path: operator
+              children:
+                - type: space
+                  key: space-8
+                  title: Operator
+                  path: operator
+                  default: true
+                  draft: true
+                  content:
+                    directory: ./operator
         - type: section-group
           key: section-group-6
           title: Operator
