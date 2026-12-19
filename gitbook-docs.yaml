@@ -212,6 +212,19 @@ site:
                   draft: true
                   content:
                     directory: ./nvidia-nemo-rl/documentation
+            - type: section
+              key: section-15
+              title: Harbor
+              path: harbor
+              children:
+                - type: space
+                  key: space-15
+                  title: Harbor
+                  path: documentation
+                  default: true
+                  draft: true
+                  content:
+                    directory: ./harbor/documentation
     - type: section-group
       key: section-group-2
       title: Benchmarks
